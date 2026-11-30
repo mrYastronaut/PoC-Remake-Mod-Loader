@@ -111,26 +111,4 @@ For everything else (supported editions, launcher settings, Joey LAN, voice pack
 
 - **Early preview.** The loader has been tested with automated headless suites on top of upstream alpha.51. It has not been played through extensively in the real game, and Android and the native file picker are untested with mods.
 - **Mod cards are not in exported `system.dat` files.** They are kept in `system.json` and dropped when a `system.dat` is imported.
-- **No divine attribute icon yet.** Use `dark` or `light` as a stand-in.
-- **Not implemented yet:** rules for "cannot be attacked" and "cannot be Special Summoned", attack and battle-damage events, draw and Special Summon actions, a LAN mod-version check, and installing a mod from a folder or URL.
-
 See [docs/MODDING.md](docs/MODDING.md) for the full list.
-
-## Credits
-
-- **[Johanfer12](https://github.com/Johanfer12)** and the contributors of the [original Power of Chaos Remake](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake): the engine port, the launcher, the importer, the Android build and the artwork and tools that make this project possible. This fork is built on their work and is not their release.
-- **[masxrenpy](https://github.com/masxrenpy)**: the Android touch-menu and ARMv7 contributions in the original project.
-- **Godot Engine** and the other third-party components listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **Konami**: Yu-Gi-Oh! and the original Power of Chaos games, their art, voices and music, are the property of their respective owners.
-
-Files this fork changes in the original project: `autoload/assets.gd`, `card_db.gd`, `save_data.gd`, `core/native_card_limits.gd`, `duel/core/card_tables.gd`, `duel.gd`, `duel_base.gd`, `duel_port_b.gd`, `duel_port_l.gd`, `duel/joey/joey_base.gd`, the deck editor, the duel dialog, list and result windows, `duel_scenario.gd`, `normal_duel.gd`, the launcher controls and tooltips, the READMEs and `tools/prepare_public.py`. The mod loader files are new.
-
-## Project status and notices
-
-This is an independent, unofficial fork of an independent, unofficial project. It is not affiliated with or endorsed by the original games' publishers or rights holders, nor by the original remake's author. Game names identify compatible titles; their assets and trademarks remain with their respective owners.
-
-The loader's changes follow the original project's notices. The project-authored build and publication tools listed in [NOTICE](NOTICE) are available under the [Apache License 2.0](LICENSES/Apache-2.0.txt); keep the license and applicable attribution notices when redistributing them. The scope is limited to those files. The game implementation includes work derived through reverse engineering, and its provenance and licensing remain under review, as stated by the original project. Rights in the original games, their assets and trademarks remain with their respective holders.
-
-Third-party components retain their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Please do not distribute original card art, voices or music through this repository or in mods you publish unless you hold the rights to them.
