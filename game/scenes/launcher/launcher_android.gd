@@ -40,7 +40,11 @@ var _halo: Sprite2D
 var _time := 0.0
 var _font := ThemeDB.fallback_font
 var _screen := DESIGN                    # pantalla visible
+const Tips = preload("res://scenes/launcher/tooltip_texts.gd")
 var _language := OptionButton.new()
+var _resources := Button.new()
+var _continue_duel := preload("res://scenes/launcher/continue_duel.gd").new()
+var _resource_import: Node
 var _release_footer := preload("res://scenes/launcher/release_footer.gd").new()
 var _origin := Vector2.ZERO              # esquina de la composicion DESIGN centrada en ella
 
@@ -77,6 +81,13 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_halo.position = _logos[_selected].position
 	_apply()
+	_resource_import = load("res://scenes/launcher/resource_import_dialog.gd").new()
+	add_child(_resource_import)
+	_resources.theme = preload("res://scenes/launcher/dialog_theme.gd").theme()
+	_resources.pressed.connect(func() -> void: _resource_import.open([] as Array[String]))
+	_resources.disabled = Paths.storage_error
+	_refresh_resources()
+	add_child(_resources)
 	add_child(_controls)
 	_controls.exit_requested.connect(func() -> void: get_tree().quit())
 	_controls.update_requested.connect(func() -> void: _release_footer.open_update())
@@ -87,19 +98,32 @@ func _ready() -> void:
 		_language.add_item(Assets.LANGUAGES[code])
 	_language.item_selected.connect(func(index: int) -> void:
 		Assets.remember_language(["s", "e"][index])
+		_language.tooltip_text = Tips.text("language", Assets.lang)
+		_refresh_resources()
+		_continue_duel.refresh()
 		_release_footer.refresh()
 		queue_redraw())
 	_language.select(0 if Assets.lang == "s" else 1)
-	_language.tooltip_text = "Idioma / Language"
+	_language.tooltip_text = Tips.text("language", Assets.lang)
 	_language.add_theme_font_size_override("font_size", 16)
 	add_child(_language)
+	_continue_duel.sync_required.connect(_controls.open_cloud_dialog)
+	add_child(_continue_duel)
 	_layout()
 
 	Audio.stop_music()
 	_music.stream = MUSIC
+	_music.bus = Audio.LAUNCHER_MUSIC_BUS
+	_controls.changed.connect(_update_music_mute)
+	_controls.changed.connect(_continue_duel.refresh)
+	_update_music_mute()
 	_music.finished.connect(_start_music)
 	add_child(_music)
 	_start_music()
+
+
+func _refresh_resources() -> void:
+	_resources.text = _resource_import.text("resources")
 
 
 ## Recoloca los logos al cambiar el tamano visible (ventana redimensionada o maximizada).
@@ -114,6 +138,10 @@ func _layout() -> void:
 		_halo.position = _logos[_selected].position
 	_language.position = Vector2(_screen.x - 170, 24)
 	_language.size = Vector2(146, 38)
+	_resources.size = Vector2(275, 52)
+	_resources.position = Vector2((_screen.x - _resources.size.x) / 2.0, _origin.y + 471)
+	_continue_duel.size = Vector2(264, 58)
+	_continue_duel.position = Vector2((_screen.x - _continue_duel.size.x) / 2.0, _origin.y + 222)
 	queue_redraw()
 
 
@@ -147,6 +175,10 @@ func _update_music() -> void:
 	_music.volume_db = _volume_db(level)
 
 
+func _update_music_mute() -> void:
+	Audio.set_launcher_music_muted(_controls.level() == 0.0)
+
+
 func _available(index: int) -> bool:
 	var inventory: Variant = JSON.parse_string(FileAccess.get_file_as_string(Paths.data_dir.path_join("inventory.json")))
 	return inventory is Dictionary and inventory.get("games", {}).has(Game.GAMES[index])
@@ -155,7 +187,13 @@ func _available(index: int) -> bool:
 func _choose(index: int) -> void:
 	if _leaving or not _available(index):
 		return
+	_continue_duel.choose_game(_open_game.bind(index))
+
+
+func _open_game(index: int) -> void:
 	_leaving = true
+	_continue_duel.disabled = true
+	_controls.set_process_input(false)
 	var cover := CanvasLayer.new()
 	cover.layer = 100
 	var black := ColorRect.new()

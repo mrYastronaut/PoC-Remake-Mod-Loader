@@ -1264,8 +1264,9 @@ func _l_tribute_pick() -> bool:
 
 
 ## Cuadro Si/No de los sacrificios (DAT_005ad288 = mensaje 1, DAT_005ad28c = mensaje 2).
-func _l_tribute_question(msg_addr: int, state: int) -> void:
+func _l_tribute_question(msg_addr: int, state: int, custom_text := "") -> void:
 	f5417e0(m.u32(msg_addr))
+	_dialog_literal = custom_text
 	f540d60(1, 0)
 	m.set_u16(0xa13406, 0)
 	m.set_u8(0xa1340d, state)

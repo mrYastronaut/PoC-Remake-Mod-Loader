@@ -32,8 +32,8 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(mods.validate_manifest([], "yugis-gods"))
 
     def test_scripts_list(self):
-        self.assertEqual(mods.validate_manifest(base(scripts=["scripts/slifer.gd", "scripts/x/y_z.gd"]), "yugis-gods"), [])
-        for bad in ("slifer.gd", "scripts/../x.gd", "scripts/a.txt", "/scripts/a.gd", "scripts\\a.gd", "scripts/a b.gd", 5):
+        self.assertEqual(mods.validate_manifest(base(scripts=["scripts/my_card.gd", "scripts/x/y_z.gd"]), "yugis-gods"), [])
+        for bad in ("my_card.gd", "scripts/../x.gd", "scripts/a.txt", "/scripts/a.gd", "scripts\\a.gd", "scripts/a b.gd", 5):
             self.assertTrue(mods.validate_manifest(base(scripts=[bad]), "yugis-gods"), bad)
         self.assertTrue(mods.validate_manifest(base(scripts="scripts/a.gd"), "yugis-gods"))
         self.assertTrue(mods.validate_manifest(base(scripts=[f"scripts/s{i}.gd" for i in range(9)]), "yugis-gods"))
@@ -79,13 +79,13 @@ class FolderTests(unittest.TestCase):
 
 class CardFragmentTests(unittest.TestCase):
     def card(self, **extra):
-        data = {"key": "obelisk", "names": {"eng": "Obelisk"}, "descriptions": {"eng": "d"},
+        data = {"key": "alpha", "names": {"eng": "Alpha"}, "descriptions": {"eng": "d"},
                 "atk": 4000, "defense": 4000, "level": 10, "attribute": "dark", "type_id": 1}
         data.update(extra)
         return data
 
     def test_effect_and_revive_by(self):
-        self.assertEqual(mods.validate_card(self.card(effect="slifer", revive_by=[1008, "0x447"]), ["yugi"]), [])
+        self.assertEqual(mods.validate_card(self.card(effect="beta", revive_by=[1008, "0x447"]), ["yugi"]), [])
         for bad in ({"effect": "Bad Key"}, {"effect": 5}, {"revive_by": 1008}, {"revive_by": [0]},
                     {"revive_by": [2000]}, {"revive_by": ["zz"]}, {"revive_by": [True]}):
             self.assertTrue(mods.validate_card(self.card(**bad), ["yugi"]), bad)
@@ -104,11 +104,11 @@ class CardFragmentTests(unittest.TestCase):
             folder = Path(tmp) / "yugis-gods"
             (folder / "assets/common/card").mkdir(parents=True)
             (folder / "mod.json").write_text(json.dumps(base()), encoding="utf-8")
-            (folder / "cards.json").write_text(json.dumps([self.card(image="obelisk.png"), self.card()]), encoding="utf-8")
+            (folder / "cards.json").write_text(json.dumps([self.card(image="alpha.png"), self.card()]), encoding="utf-8")
             errors, warnings = mods.validate_mod(folder)
             self.assertTrue(any("key repetida" in e for e in errors))
-            self.assertTrue(any("assets/common/card/obelisk.png" in w for w in warnings))
-            self.assertTrue(any("assets/common/mini/obelisk.png" in w for w in warnings))
+            self.assertTrue(any("assets/common/card/alpha.png" in w for w in warnings))
+            self.assertTrue(any("assets/common/mini/alpha.png" in w for w in warnings))
 
 
 class InspectTests(unittest.TestCase):

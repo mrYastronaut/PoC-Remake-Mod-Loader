@@ -9,7 +9,8 @@ import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TOP = {"docs/ANDROID_UPDATES.md", "docs/PRIVACY.md","RELEASE_NOTES.md", "README.md", "README.es.md", "Jugar demo.bat", "THIRD_PARTY_NOTICES.md", ".gitattributes", "docs/LAUNCHER_SETTINGS.md", "docs/REDDIT_POST.en.md", "docs/CARD_TRANSLATIONS.md", "game/translations/spanish-card-catalog.json"}
+PROJECT_LICENSE_FILES = {"LICENSES/Apache-2.0.txt", "NOTICE"}
+TOP = PROJECT_LICENSE_FILES | {"docs/ANDROID_UPDATES.md", "docs/PRIVACY.md","RELEASE_NOTES.md", "README.md", "README.es.md", "THIRD_PARTY_NOTICES.md", ".gitattributes", "docs/LAUNCHER_SETTINGS.md", "docs/CARD_TRANSLATIONS.md", "docs/MODDING.md", "game/translations/spanish-card-catalog.json"}
 TOOL_TOP = {"tools/pyproject.toml", "tools/prepare_public.py", "tools/build_windows.py", "tools/importer_entry.py", "tools/trace_logo_contours.py",
             "tools/tests/test_public_import.py", "tools/tests/test_media_import.py",
             "tools/tests/test_compact_import.py", "tools/configure_android_builder.py", "tools/tests/test_android_builder.py", "tools/tests/test_android_toolchain.py", "tools/tests/test_updater.py", "tools/tests/test_card_translations.py", "tools/tests/test_reviewed_card_pack.py",
@@ -24,13 +25,20 @@ OWN_ASSETS = {"game/assets/music/launcher_theme.mp3",
               "game/assets/backgrounds/yugi_duel.jpg",
               "game/assets/backgrounds/joey_duel.png",
               "game/assets/backgrounds/kaiba_duel.png"}
+# Mod loader: tests and a data-only example mod (its two images were made for this project).
+MOD_FILES = {"game/tests/mod_cards_test.gd", "game/tests/mod_events_test.gd", "game/tests/mod_rules_test.gd", "game/tests/mod_decks_test.gd", "game/tests/mod_manager_test.gd",
+             "game/tests/mod_registry_test.gd", "game/tests/mod_rewards_test.gd", "game/tests/mod_save_test.gd",
+             "game/tests/mods_dialog_test.gd", "tools/tests/test_mods.py",
+             "docs/examples/dummy-card-mod/mod.json", "docs/examples/dummy-card-mod/cards.json"}
+MOD_EXAMPLE_ART = {"docs/examples/dummy-card-mod/assets/common/card/test_dragon.png",
+                   "docs/examples/dummy-card-mod/assets/common/mini/test_dragon.png"}
 LAUNCHER_ART = {"game/assets/icons/launcher.svg", "game/assets/icons/launcher.ico"}
 README_SCREENSHOTS = {"docs/images/launcher-library-en.png", "docs/images/launcher-import-en.png"}
 
 
 def allowed(relative: Path) -> bool:
     path = relative.as_posix()
-    if path in TOP or path in TOOL_TOP or path in OWN_ASSETS or path in LAUNCHER_ART or path in README_SCREENSHOTS:
+    if path in TOP or path in TOOL_TOP or path in OWN_ASSETS or path in MOD_FILES or path in MOD_EXAMPLE_ART or path in LAUNCHER_ART or path in README_SCREENSHOTS:
         return True
     if path == "game/share_smoke.gd":
         return False
@@ -54,7 +62,7 @@ def prepare(output: Path) -> dict:
     for source in selected:
         if source.is_symlink() or not source.resolve().is_relative_to(ROOT):
             raise ValueError(f"Enlace no permitido: {source.relative_to(ROOT)}")
-        if source.relative_to(ROOT).as_posix() not in OWN_ASSETS | LAUNCHER_ART | README_SCREENSHOTS:
+        if source.relative_to(ROOT).as_posix() not in OWN_ASSETS | LAUNCHER_ART | README_SCREENSHOTS | MOD_EXAMPLE_ART:
             source.read_text(encoding="utf-8-sig") # source text or explicitly approved own assets
     output.mkdir(parents=True)
     manifest = {}
@@ -63,7 +71,7 @@ def prepare(output: Path) -> dict:
         dest = output / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
-        if relative.as_posix() not in OWN_ASSETS | LAUNCHER_ART | README_SCREENSHOTS:
+        if relative.as_posix() not in OWN_ASSETS | LAUNCHER_ART | README_SCREENSHOTS | MOD_EXAMPLE_ART:
             dest.write_bytes(dest.read_bytes().replace(b"\r\n", b"\n"))
         manifest[relative.as_posix()] = hashlib.sha256(dest.read_bytes()).hexdigest()
     ignore = ("# Solo fuentes; los recursos y configuraciones privadas nunca se publican\n"
@@ -81,6 +89,7 @@ def prepare(output: Path) -> dict:
               "remake_assets_confirmed_by_user": sorted(OWN_ASSETS),
               "original_launcher_art_created_for_project": sorted(LAUNCHER_ART),
               "derived_logo_outline_geometry_requested_by_user": "game/scenes/launcher/logo_contours.gd",
+              "mod_example_art_created_for_project": sorted(MOD_EXAMPLE_ART),
               "legal_clearance": False}
     (output / "PUBLICATION_MANIFEST.json").write_text(json.dumps(report, indent=2), encoding="utf-8", newline="\n")
     return report

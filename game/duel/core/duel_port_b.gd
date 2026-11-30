@@ -275,6 +275,8 @@ func f540db0() -> int:
 		dialog_open = {"type": t, "msg": _dialog_msg, "subs": dialog_subs_for_scene(),
 				"buttons": {0: 0, 1: 2, 2: 2, 3: 3, 6: 2, 7: 2}.get(t, 0),
 				"default": arg if t == 3 else -1}
+		if not _dialog_literal.is_empty():
+			dialog_open["literal"] = _dialog_literal
 		match t:
 			4, 5:
 				dialog_open["icon_arg"] = arg
@@ -302,6 +304,7 @@ func f5417e0(msg: int) -> int:
 	m.set_u32(0xa0fb04, 0)
 	_dialog_msg = msg
 	_dialog_subs = []
+	_dialog_literal = ""
 	present("dialog_text", {"msg": msg})
 	m.set_u8(0xa0fb08, 1)
 	return 0

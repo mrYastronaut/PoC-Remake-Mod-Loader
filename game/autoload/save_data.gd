@@ -147,7 +147,8 @@ func import_system_dat(system_dat: String, keep_deck_header := false) -> bool:
 	for card in CardDB.cards:
 		by_index[int(card["index"])] = int(card["internal_id"])
 	var head := SystemDat.header(raw)
-	var startup := _startup_decks(block, head, SystemDat.find_decks(system_dat))
+	var decks := {} if system_dat.begins_with("content://") else SystemDat.find_decks(system_dat)
+	var startup := _startup_decks(block, head, decks)
 	block = startup["block"]
 	var fresh := _new_game()
 	fresh.merge(SystemDat.to_save(block, by_index), true)
@@ -430,6 +431,21 @@ func deck(game: String) -> Dictionary:
 
 func set_deck(game: String, deck_data: Dictionary) -> void:
 	data["decks"][game] = deck_data
+
+
+func deck_for_edit(game: String) -> Dictionary:
+	var active := deck(game)
+	return data.get("deck_drafts", {}).get(game, active)
+
+
+func set_edited_deck(game: String, deck_data: Dictionary, playable: bool) -> void:
+	var drafts: Dictionary = data.get_or_add("deck_drafts", {})
+	if playable:
+		set_deck(game, deck_data)
+		drafts.erase(game)
+		if drafts.is_empty(): data.erase("deck_drafts")
+	else:
+		drafts[game] = deck_data
 
 
 func _new_game(initial_game := "") -> Dictionary:

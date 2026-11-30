@@ -190,7 +190,10 @@ static func normalize(event: Dictionary, duel: Duel) -> Dictionary:
 		d["result_flags"] = [int(args[2]) & 255, (int(args[2]) >> 8) & 255]
 		d["damage"] = [int(args[0]), int(args[1])]
 		var defender: int = d["defender"]
-		d["reflection"] = bool(d.get("native_reflection", d["target_zone"] >= 0 and (d["result_flags"][defender] & 2) == 0))
+		# 40cca0/40ced0 leen los flags del lado opuesto al atacante, incluso si
+		# 0x33 dirige el ataque a una carta de su mismo lado.
+		var opposing_side := 1 - int(d["p"])
+		d["reflection"] = bool(d.get("native_reflection", d["target_zone"] >= 0 and (d["result_flags"][opposing_side] & 2) == 0))
 		var shakes: Array = []
 		for side in 2:
 			var z: int = d["source_zone"] if side == d["p"] else d["target_zone"]
@@ -198,9 +201,10 @@ static func normalize(event: Dictionary, duel: Duel) -> Dictionary:
 			# Jo414110: state2 afecta el bit2 o el resultado4 exacto de bits2..4.
 			var hit := (result & 2) != 0 or (result & 0x1c) == 4 if d.get("native_impact", false) else (result & 6) != 0
 			if z < 0 or not hit: continue
-			var at := DuelMem.zone(side, z)
+			var card_side: int = defender if side == opposing_side else side
+			var at := DuelMem.zone(card_side, z)
 			var flags := duel.m.u8(at + 6)
-			shakes.append({"card": duel.cards.id_of(duel.m.u16(at) & 0xfff), "pos": Geometry.zone(side, z), "angle": ((flags & 1) + side * 2) * 128, "face": bool(flags & 2)})
+			shakes.append({"card": duel.cards.id_of(duel.m.u16(at) & 0xfff), "pos": Geometry.zone(card_side, z), "angle": ((flags & 1) + card_side * 2) * 128, "face": bool(flags & 2)})
 		d["shake_cards"] = shakes
 		d["reflection_size"] = Geometry.FIELD_SIZE
 		if d["target_zone"] >= 0 and (duel.m.u8(DuelMem.zone(defender, d["target_zone"]) + 6) & 1): d["reflection_size"] = Vector2(Geometry.FIELD_SIZE.y, Geometry.FIELD_SIZE.x)
@@ -309,7 +313,8 @@ static func _summon(owner: Node2D, event: Dictionary, counter: int) -> void:
 		_card(owner, event, center, Vector2(200, 290) * scale / 65536.0,
 			Math.cos_fx(counter + 56) >> 8, event.get("angle", 0), bool(int(event.get("flags", 2)) & 2))
 		return
-	_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), bool(int(event.get("flags", 2)) & 2))
+	if not event.get("base_on_table", false):
+		_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), bool(int(event.get("flags", 2)) & 2))
 	var alpha := mini(255, (Math.cos_fx(counter - 160) * 3) >> 10)
 	var size := Geometry.FIELD_SIZE
 	if event.get("flags", 0) & 1: size = Vector2(size.y, size.x)
@@ -340,7 +345,8 @@ static func _render_set(owner: Node2D, event: Dictionary, counter: int) -> void:
 	# La carta ya llego desde la mano; el nucleo aun no ha escrito la zona mientras espera
 	# este objeto. Representar su imagen base durante toda la espera y sumar la copia
 	# luminosa de 4390d0 (Yugi) / 439810 (Kaiba), llamada de dibujo +ac.
-	_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), event.get("face", false))
+	if not event.get("base_on_table", false):
+		_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), event.get("face", false))
 	_additive(_card(owner, event, center, Geometry.FIELD_SIZE, wave >> 9, event.get("angle", 0), event.get("face", false)))
 	var scale := 65536 if counter < 128 else counter << 9
 	_asset(owner, "eff_set_" + color, center, scale, alpha, (-Math.cos_fx(counter / 2)) >> 8)
@@ -356,7 +362,8 @@ static func _render_set(owner: Node2D, event: Dictionary, counter: int) -> void:
 ## es de este objeto: la mesa aun no ha escrito la zona mientras espera, igual que en _render_set.
 static func _render_joey_set(owner: Node2D, event: Dictionary, frame: int) -> void:
 	var center: Vector2 = event["center"]
-	_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), event.get("face", false))
+	if not event.get("base_on_table", false):
+		_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), event.get("face", false))
 	var fx := JoeyFxSet.new()
 	fx.center = Vector2i(center)
 	var flags := int(event.get("flags", 0))
@@ -378,7 +385,7 @@ static func _render_joey_summon(owner: Node2D, event: Dictionary, frame: int) ->
 	fx.ref = (int(event.get("p", 0)) & 1) | ((flags & 1) << 14) | (((flags >> 1) & 1) << 15)
 	fx.card_size = Vector2i(Geometry.FIELD_SIZE)
 	for i in frame: fx.f44f9f0()
-	if (fx.counter + 0x40) << 8 > 0x8000:
+	if not event.get("base_on_table", false) and (fx.counter + 0x40) << 8 > 0x8000:
 		_card(owner, event, center, Geometry.FIELD_SIZE, 256, event.get("angle", 0), bool(flags & 2))
 	fx.f44fa10(JoeyFxCanvas.new(owner, event, "joey/duel/effect/summon.txt"), 0)
 
@@ -422,14 +429,28 @@ static func _break_card(owner: Node2D, event: Dictionary, counter: int) -> void:
 static func _shuffle(owner: Node2D, event: Dictionary, counter: int) -> void:
 	var center := Vector2(525, 300)
 	if counter > 63 and counter < 257:
-		_asset(owner, "deck_shuf_waku_?", center)
-		_asset(owner, "deck_shuf%d" % (counter / 8 % 5 + 1), Vector2(525, 326))
+		var frame := _asset(owner, "deck_shuf_waku_?", center)
+		var cards := _asset(owner, "deck_shuf%d" % (counter / 8 % 5 + 1), center + Vector2(0, 26))
+		if owner.game == "joey" and frame:
+			# 453560 usa la altura del marco para anclar ambos dibujos.
+			var frame_half := frame.texture.get_size() / 2.0
+			frame.position += frame_half - frame_half.floor()
+			if cards:
+				cards.position.y += cards.texture.get_height() / 2.0 - floorf(frame_half.y)
 		return
 	var transition := 320 - counter if counter > 256 else counter
 	var weight := 256 - transition * 4
-	var deck: Vector2 = event.get("deck_pos", Geometry.DECK[int(event.get("p", 0)) & 1])
+	var p := int(event.get("p", 0)) & 1
+	var deck: Vector2 = event.get("deck_pos", Geometry.DECK[p])
+	if owner.game == "joey":
+		# 453560 consulta 45c140 con el índice cero, que incluye la profundidad visible.
+		deck = owner.pile_object_position(p, DuelMem.LOC_DECK, 0)
 	var pos := center + Vector2(Math.trunc_div(int(deck.x - center.x) * weight, 256), Math.trunc_div(int(deck.y - center.y) * weight, 256))
-	_asset(owner, "deck_shuf_waku_?", pos, (128 + transition * 2) * 256, transition * 4)
+	var frame := _asset(owner, "deck_shuf_waku_?", pos, (128 + transition * 2) * 256, transition * 4)
+	if owner.game == "joey" and frame:
+		var size := (frame.texture.get_size() * frame.scale).floor()
+		frame.scale = size / frame.texture.get_size()
+		frame.position += size / 2.0 - (size / 2.0).floor()
 
 static func _activation(owner: Node2D, event: Dictionary, counter: int) -> void:
 	var large: bool = event.get("large_activation", true)
@@ -621,7 +642,8 @@ static func _hand_shuffle(owner: Node2D, event: Dictionary, frame: int) -> void:
 	var cards: Array = event.get("hand_cards", [])
 	var positions: Array = event.get("hand_frames", [])[mini(frame, 32)]
 	var p: int = int(event.get("p", 0)) & 1
+	var face_up: bool = owner.hand_face_up(p)
 	for index in cards.size():
 		var card := event.duplicate()
 		card["card"] = cards[index]
-		_card(owner, card, positions[index], Geometry.HAND_SIZE, 256, p * 256, p == 0 or not owner.hidden_hand)
+		_card(owner, card, positions[index], Geometry.HAND_SIZE, 256, p * 256, face_up)

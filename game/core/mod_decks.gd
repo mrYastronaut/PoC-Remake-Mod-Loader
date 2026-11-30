@@ -4,7 +4,7 @@ extends RefCounted
 ##   [{"file": "yugi/file/cpu*.json", "remove": {"main": [34]}, "add": {"main": ["test_dragon"]}}]
 ## - file: ruta relativa a resources/ (sin distinguir mayusculas; * y ? como comodines).
 ## - remove / add: por zona (main, side, fusion), cartas como id interno (numero), clave de una
-##   carta del mismo mod ("obelisk") o "mod:clave". Se quita la primera copia de cada carta
+##   carta del mismo mod ("my_card") o "mod:clave". Se quita la primera copia de cada carta
 ##   listada y despues se anaden las nuevas.
 ## Se aplican en el orden de carga de los mods. Un parche que dejaria el mazo fuera de limites
 ## (main 40-80, side y fusion 0-15) se ignora entero con un aviso.

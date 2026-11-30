@@ -56,10 +56,10 @@ func _run() -> void:
 	var mods := storage.path_join("mods")
 
 	# --- parse_card ---
-	var ok := ModCards.parse_card(monster("slifer"), ["yugi"])
+	var ok := ModCards.parse_card(monster("beta"), ["yugi"])
 	check(ok["ok"], "carta valida: " + str(ok["errors"]))
 	check(ok["card"]["pack"] == 1 and ok["card"]["games"] == ["yugi"], "pack por defecto = juegos del mod")
-	check(ok["card"]["names"]["spa"] == "Slifer", "idiomas ausentes caen a eng")
+	check(ok["card"]["names"]["spa"] == "Beta", "idiomas ausentes caen a eng")
 	check(not ModCards.parse_card(monster("x", {"atk": 4005}), ["yugi"])["ok"], "atk no multiplo de 10")
 	check(not ModCards.parse_card(monster("x", {"atk": 5120}), ["yugi"])["ok"], "atk fuera de rango")
 	check(not ModCards.parse_card(monster("x", {"level": 16}), ["yugi"])["ok"], "nivel fuera de rango")
@@ -81,13 +81,13 @@ func _run() -> void:
 	# --- mods en disco ---
 	write(mods.path_join("gods/mod.json"), JSON.stringify({"id": "gods", "name": "Gods", "version": "1", "api": 1, "games": ["yugi"]}))
 	write(mods.path_join("gods/cards.json"), JSON.stringify([
-		monster("obelisk"), monster("slifer", {"atk": 0, "defense": 0}),
-		monster("obelisk"),                      # key repetida
+		monster("alpha"), monster("beta", {"atk": 0, "defense": 0}),
+		monster("alpha"),                      # key repetida
 		monster("broken", {"atk": 4005}),        # invalida
 		{"key": "trapdoor", "category": "trap", "names": {"eng": "Trap"}, "descriptions": {"eng": "d"}, "games": ["yugi", "kaiba"]},
 	]))
 	write(mods.path_join("extra/mod.json"), JSON.stringify({"id": "extra", "name": "Extra", "version": "1", "api": 1}))
-	write(mods.path_join("extra/cards.json"), JSON.stringify([monster("ra")]))
+	write(mods.path_join("extra/cards.json"), JSON.stringify([monster("gamma")]))
 	ModRegistry.set_enabled(storage, ["gods"])
 
 	# --- tablas ---
@@ -103,7 +103,7 @@ func _run() -> void:
 	var reg_path := mods.path_join("slots.json")
 	check(FileAccess.file_exists(reg_path), "registro de ids escrito")
 	var registry: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(reg_path))
-	check(registry.get("gods:obelisk") == 1917 and registry.get("gods:slifer") == 1916, "registro guarda gods:obelisk/slifer")
+	check(registry.get("gods:alpha") == 1917 and registry.get("gods:beta") == 1916, "registro guarda gods:alpha/beta")
 
 	# --- base de datos: misma asignacion que las tablas ---
 	var db := ModCards.apply_to_db(base_db(), storage)
@@ -111,16 +111,16 @@ func _run() -> void:
 	for c: Dictionary in db:
 		check(t.id_of(c["index"]) == c["internal_id"], "DB y tablas coinciden en %s" % c["key"])
 		check(c["mod"] == "gods", "carta marcada con su mod")
-	check(db[0]["names"]["eng"] == "Obelisk" and db[0]["monster_kind"] == "effect", "esquema de cards.json")
+	check(db[0]["names"]["eng"] == "Alpha" and db[0]["monster_kind"] == "effect", "esquema de cards.json")
 
 	# --- estabilidad: otro mod antes no cambia los ids existentes ---
 	ModRegistry.set_enabled(storage, ["extra", "gods"])
 	var t2 := base_tables()
 	check(ModCards.apply_to_tables(t2, storage) == 4, "4 cartas con ambos mods")
-	check(t2.index_of(1917) != 0 and t2.id_of(t2.index_of(1917)) == 1917, "obelisk conserva su id")
-	check(t2.index_of(1916) != 0 and t2.index_of(1915) != 0, "slifer/trapdoor conservan su id")
+	check(t2.index_of(1917) != 0 and t2.id_of(t2.index_of(1917)) == 1917, "alpha conserva su id")
+	check(t2.index_of(1916) != 0 and t2.index_of(1915) != 0, "beta/trapdoor conservan su id")
 	var reg2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(reg_path))
-	check(reg2.get("extra:ra") == 1914, "carta nueva toma el siguiente id libre")
+	check(reg2.get("extra:gamma") == 1914, "carta nueva toma el siguiente id libre")
 	var after := ModCards.apply_to_db(base_db(), storage)
 	var t3 := base_tables()
 	ModCards.apply_to_tables(t3, storage)
@@ -187,7 +187,7 @@ func _run() -> void:
 	var cdb: Node = root.get_node("CardDB")
 	cdb.load_db()
 	check(cdb.cards.size() == 9 and cdb.mod_cards.size() == 3, "CardDB: 6 base + 3 de mods (%d/%d)" % [cdb.cards.size(), cdb.mod_cards.size()])
-	check(cdb.name_of(1917, "eng") == "Obelisk" and cdb.by_id(1917)["mod"] == "gods", "CardDB.by_id/name_of con carta de mod")
+	check(cdb.name_of(1917, "eng") == "Alpha" and cdb.by_id(1917)["mod"] == "gods", "CardDB.by_id/name_of con carta de mod")
 	check(cdb.obtainable_in("yugi").size() == 9 and cdb.obtainable_in("kaiba").size() == 1, "pack: las de mod solo en los juegos declarados")
 	check(cdb.is_usable(1917, "joey") and cdb.is_usable(1917, "yugi"), "usable en el juego declarado y en los posteriores")
 	check(cdb.by_id(1917)["index"] == 7, "indice en CardDB = indice en tablas")

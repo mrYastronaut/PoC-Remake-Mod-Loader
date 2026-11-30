@@ -26,6 +26,8 @@ func _refresh() -> void:
 	if not CloudSync.available():
 		lines.append("La sincronización no está configurada en esta versión (falta el cliente OAuth)." if spanish
 				else "Sync is not configured in this build (missing OAuth client).")
+		if CloudSync.linked():
+			_add("Desconectar" if spanish else "Disconnect", "unlink")
 	else:
 		match CloudSync.state:
 			"off":
@@ -45,9 +47,9 @@ func _refresh() -> void:
 						_copied_code = CloudSync.user_code
 						DisplayServer.clipboard_set(CloudSync.user_code)
 					lines.append_array(["1. Abre %s" % CloudSync.verification_url, "2. Escribe este código (ya copiado):",
-						"        %s" % CloudSync.user_code, "3. Elige tu cuenta y permite el acceso. Esta ventana se actualizará sola."] if spanish
+						"        %s" % CloudSync.user_code, "3. Elige tu cuenta, permite el acceso y vuelve al juego. La sincronización comenzará automáticamente."] if spanish
 						else ["1. Open %s" % CloudSync.verification_url, "2. Enter this code (already copied):",
-						"        %s" % CloudSync.user_code, "3. Choose your account and allow access. This window updates by itself."])
+						"        %s" % CloudSync.user_code, "3. Choose your account, allow access, and return to the game. Sync will start automatically."])
 					_add("Abrir página" if spanish else "Open page", "open")
 				_add("Cancelar" if spanish else "Cancel", "cancel")
 			"conflict":
@@ -69,8 +71,9 @@ func _refresh() -> void:
 								% (_date(CloudSync.last_sync) if CloudSync.last_sync > 0 else ("nunca" if spanish else "never")))
 						if CloudSync.detail != "":
 							lines.append(CloudSync.detail)
-				_add("Sincronizar ahora" if spanish else "Sync now", "sync")
-				_add("Desconectar" if spanish else "Disconnect", "unlink")
+				if CloudSync.state != "syncing":
+					_add("Sincronizar ahora" if spanish else "Sync now", "sync")
+					_add("Desconectar" if spanish else "Disconnect", "unlink")
 		if CloudSync.state == "off" and CloudSync.detail != "":
 			lines.append(CloudSync.detail)
 	dialog_text = "\n".join(lines)

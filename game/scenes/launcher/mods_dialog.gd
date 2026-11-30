@@ -27,22 +27,20 @@ const TEXT := {
 		"confirm_remove": "¿Quitar «%s»? Se borrará su carpeta.", "confirm_replace": "«%s» ya está instalado. ¿Reemplazarlo?",
 		"installed": "Instalado «%s» (%d archivos). Márcalo para activarlo.", "install_failed": "No se pudo instalar: %s",
 		"rejected": "%d archivos de mods se ignoraron (tablas protegidas o un juego que el mod no declara).",
-		"scripts_allow": "Permitir mods que ejecutan código", "scripts_note": "Algunos mods incluyen scripts (código) para dar efectos a sus cartas. Un script tiene el mismo poder que el juego: actívalo solo con mods en los que confíes.", "scripts_off": "Hay mods con scripts que no funcionan hasta que permitas el código.",
-		"card_errors": "Problemas con cartas:", "cards_total": "%d cartas de mods cargadas", "path": "Carpeta de mods: %s",
+		"card_errors": "Problemas con cartas:", "cards_total": "%d cartas de mods activos", "path": "Carpeta de mods: %s",
 		"filter": "Mod (.zip)", "pick": "Elige un mod (.zip)",
 		"e_open": "No se pudo abrir el archivo .zip.", "e_path": "El .zip contiene una ruta no permitida.", "e_no_manifest": "El .zip no contiene mod.json.",
 		"e_many_manifests": "El .zip contiene más de un mod.json.", "e_manifest": "mod.json no es válido.", "e_too_many": "El .zip tiene demasiados archivos.",
 		"e_too_big": "El .zip es demasiado grande.", "e_write": "No se pudo escribir en la carpeta de mods.", "e_cards": "cards.json no es válido.",
 		"e_replace": "No se pudo reemplazar el mod."},
-	"e": {"skip_dependency": "Missing dependency (it must load first): %s", "skip_engine": "Engine not supported yet: %s", "invalid_detail": "mod.json has problems:", "title": "Mods", "hint": "Mods add cards, art and decks without touching your games. Load order matters: later mods override earlier ones.",
+		"e": {"skip_dependency": "Missing dependency (it must load first): %s", "skip_engine": "Engine not supported yet: %s", "invalid_detail": "mod.json has problems:", "title": "Mods", "hint": "Mods add cards, art and decks without touching your games. Load order matters: later mods override earlier ones.",
 		"none": "No mods installed. Install a .zip or copy a mod's folder into the mods folder.",
 		"install": "Install .zip…", "folder": "Open folder", "close": "Close", "active": "Active", "disabled": "Disabled",
 		"invalid": "Invalid", "skipped": "Skipped", "cards": "%d cards", "up": "Move up", "down": "Move down", "remove": "Remove",
 		"confirm_remove": "Remove “%s”? Its folder will be deleted.", "confirm_replace": "“%s” is already installed. Replace it?",
 		"installed": "Installed “%s” (%d files). Tick it to enable.", "install_failed": "Could not install: %s",
 		"rejected": "%d mod files were ignored (protected tables or a game the mod doesn't declare).",
-		"scripts_allow": "Allow mods that run code", "scripts_note": "Some mods ship scripts (code) that give their cards effects. A script can do anything the game can: turn this on only for mods you trust.", "scripts_off": "Some mods with scripts will not work until you allow code.",
-		"card_errors": "Card problems:", "cards_total": "%d mod cards loaded", "path": "Mods folder: %s",
+		"card_errors": "Card problems:", "cards_total": "%d cards from enabled mods", "path": "Mods folder: %s",
 		"filter": "Mod (.zip)", "pick": "Choose a mod (.zip)",
 		"e_open": "The .zip file could not be opened.", "e_path": "The .zip contains a disallowed path.", "e_no_manifest": "The .zip has no mod.json.",
 		"e_many_manifests": "The .zip has more than one mod.json.", "e_manifest": "mod.json is not valid.", "e_too_many": "The .zip has too many files.",
@@ -55,8 +53,7 @@ const TEXT := {
 		"confirm_remove": "„%s“ entfernen? Der Ordner wird gelöscht.", "confirm_replace": "„%s“ ist bereits installiert. Ersetzen?",
 		"installed": "„%s“ installiert (%d Dateien). Hake es an, um es zu aktivieren.", "install_failed": "Installation fehlgeschlagen: %s",
 		"rejected": "%d Mod-Dateien wurden ignoriert (geschützte Tabellen oder ein Spiel, das der Mod nicht angibt).",
-		"scripts_allow": "Mods mit Code erlauben", "scripts_note": "Manche Mods enthalten Skripte (Code), die ihren Karten Effekte geben. Ein Skript kann alles, was das Spiel kann: Aktiviere dies nur für vertrauenswürdige Mods.", "scripts_off": "Mods mit Skripten funktionieren erst, wenn du Code erlaubst.",
-		"card_errors": "Kartenprobleme:", "cards_total": "%d Mod-Karten geladen", "path": "Mod-Ordner: %s",
+		"card_errors": "Kartenprobleme:", "cards_total": "%d Karten aus aktiven Mods", "path": "Mod-Ordner: %s",
 		"filter": "Mod (.zip)", "pick": "Mod wählen (.zip)",
 		"e_open": "Die .zip-Datei konnte nicht geöffnet werden.", "e_path": "Die .zip enthält einen nicht erlaubten Pfad.", "e_no_manifest": "Die .zip enthält keine mod.json.",
 		"e_many_manifests": "Die .zip enthält mehr als eine mod.json.", "e_manifest": "mod.json ist ungültig.", "e_too_many": "Die .zip enthält zu viele Dateien.",
@@ -69,8 +66,7 @@ const TEXT := {
 		"confirm_remove": "Supprimer « %s » ? Son dossier sera effacé.", "confirm_replace": "« %s » est déjà installé. Le remplacer ?",
 		"installed": "« %s » installé (%d fichiers). Coche-le pour l'activer.", "install_failed": "Installation impossible : %s",
 		"rejected": "%d fichiers de mods ont été ignorés (tables protégées ou jeu non déclaré par le mod).",
-		"scripts_allow": "Autoriser les mods qui exécutent du code", "scripts_note": "Certains mods contiennent des scripts (du code) qui donnent des effets à leurs cartes. Un script peut faire tout ce que fait le jeu : n'active cette option que pour des mods de confiance.", "scripts_off": "Des mods avec scripts ne fonctionnent pas tant que tu n'autorises pas le code.",
-		"card_errors": "Problèmes de cartes :", "cards_total": "%d cartes de mods chargées", "path": "Dossier des mods : %s",
+		"card_errors": "Problèmes de cartes :", "cards_total": "%d cartes des mods activés", "path": "Dossier des mods : %s",
 		"filter": "Mod (.zip)", "pick": "Choisis un mod (.zip)",
 		"e_open": "Impossible d'ouvrir le fichier .zip.", "e_path": "Le .zip contient un chemin interdit.", "e_no_manifest": "Le .zip ne contient pas de mod.json.",
 		"e_many_manifests": "Le .zip contient plusieurs mod.json.", "e_manifest": "mod.json n'est pas valide.", "e_too_many": "Le .zip contient trop de fichiers.",
@@ -83,8 +79,7 @@ const TEXT := {
 		"confirm_remove": "Rimuovere «%s»? La sua cartella verrà eliminata.", "confirm_replace": "«%s» è già installato. Sostituirlo?",
 		"installed": "«%s» installato (%d file). Spuntalo per attivarlo.", "install_failed": "Installazione non riuscita: %s",
 		"rejected": "%d file dei mod sono stati ignorati (tabelle protette o un gioco che il mod non dichiara).",
-		"scripts_allow": "Consenti mod che eseguono codice", "scripts_note": "Alcuni mod includono script (codice) che danno effetti alle loro carte. Uno script può fare tutto ciò che fa il gioco: attivalo solo per mod di cui ti fidi.", "scripts_off": "I mod con script non funzionano finché non consenti il codice.",
-		"card_errors": "Problemi con le carte:", "cards_total": "%d carte dei mod caricate", "path": "Cartella dei mod: %s",
+		"card_errors": "Problemi con le carte:", "cards_total": "%d carte dai mod attivi", "path": "Cartella dei mod: %s",
 		"filter": "Mod (.zip)", "pick": "Scegli un mod (.zip)",
 		"e_open": "Impossibile aprire il file .zip.", "e_path": "Lo .zip contiene un percorso non consentito.", "e_no_manifest": "Lo .zip non contiene mod.json.",
 		"e_many_manifests": "Lo .zip contiene più di un mod.json.", "e_manifest": "mod.json non è valido.", "e_too_many": "Lo .zip contiene troppi file.",
@@ -97,8 +92,7 @@ const TEXT := {
 		"confirm_remove": "「%s」を削除しますか？ フォルダーも削除されます。", "confirm_replace": "「%s」はすでにインストールされています。置き換えますか？",
 		"installed": "「%s」をインストールしました（%dファイル）。チェックを入れて有効にしてください。", "install_failed": "インストールできませんでした：%s",
 		"rejected": "MODのファイル%d件を無視しました（保護されたテーブル、またはMODが宣言していないゲーム）。",
-		"scripts_allow": "コードを実行するMODを許可", "scripts_note": "一部のMODはカードに効果を与えるスクリプト（コード）を含みます。スクリプトはゲームと同じ権限で動作するため、信頼できるMODにのみ有効にしてください。", "scripts_off": "スクリプト付きMODは、コードを許可するまで動作しません。",
-		"card_errors": "カードの問題:", "cards_total": "MODカードを%d枚読み込みました", "path": "MODフォルダー：%s",
+		"card_errors": "カードの問題:", "cards_total": "有効なMODから%d枚のカード", "path": "MODフォルダー：%s",
 		"filter": "MOD (.zip)", "pick": "MOD（.zip）を選択",
 		"e_open": ".zipファイルを開けませんでした。", "e_path": ".zipに許可されていないパスが含まれています。", "e_no_manifest": ".zipにmod.jsonがありません。",
 		"e_many_manifests": ".zipにmod.jsonが複数あります。", "e_manifest": "mod.jsonが無効です。", "e_too_many": ".zipのファイル数が多すぎます。",
@@ -114,8 +108,6 @@ var _hint := Label.new()
 var _status := Label.new()
 var _notes := Label.new()
 var _path := Label.new()
-var _scripts_check := CheckBox.new()
-var _scripts_note := Label.new()
 var _install_button: Button
 var _folder_button: Button
 var _picker := FileDialog.new()
@@ -143,13 +135,7 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_list)
 	column.add_child(_scroll)
-	_style_check(_scripts_check)
-	_scripts_check.toggled.connect(func(pressed: bool) -> void:
-		ModScripts.set_allowed(_storage(), pressed)
-		_refresh())
-	column.add_child(_scripts_check)
-	_scripts_note.add_theme_color_override("font_color", DIM_COLOR)
-	for label: Label in [_scripts_note, _status, _notes, _path]:
+	for label: Label in [_status, _notes, _path]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x = WRAP_WIDTH
 		label.add_theme_font_size_override("font_size", 14)
@@ -202,9 +188,8 @@ func _refresh() -> void:
 	_picker.title = _t("pick")
 	_picker.filters = PackedStringArray(["*.zip ; " + _t("filter")])
 	_hint.text = _t("hint")
-	_scripts_check.text = _t("scripts_allow")
-	_scripts_check.set_pressed_no_signal(ModScripts.allowed(_storage()))
-	_scripts_note.text = _t("scripts_note")
+	_status.add_theme_color_override("font_color", OK_COLOR)
+	_status.text = _t("cards_total") % CardDB.mod_cards.size()
 	_path.text = _t("path") % ProjectSettings.globalize_path(ModRegistry.mods_dir(_storage()))
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -271,6 +256,15 @@ func _build_row(row: Dictionary, enabled_rows: Array) -> Control:
 	info.add_theme_color_override("font_color", DIM_COLOR)
 	meta.add_child(info)
 	box.add_child(meta)
+	var description_text := str(row["description"]).strip_edges()
+	if description_text != "":
+		var description := Label.new()
+		description.text = description_text
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.custom_minimum_size.x = WRAP_WIDTH - 60.0
+		description.add_theme_font_size_override("font_size", 13)
+		description.add_theme_color_override("font_color", DIM_COLOR)
+		box.add_child(description)
 	var detail_text := _reason(row)
 	if detail_text != "":
 		var detail := Label.new()
@@ -336,11 +330,6 @@ static func _icon(name: String) -> Texture2D:
 
 func _summary() -> String:
 	var lines := PackedStringArray()
-	if not ModScripts.allowed(_storage()):
-		for row: Dictionary in ModRegistry.rows(_storage()):
-			if row["enabled"] and not (row["scripts"] as Array).is_empty():
-				lines.append(_t("scripts_off"))
-				break
 	if not Assets.mod_rejected.is_empty():
 		lines.append(_t("rejected") % Assets.mod_rejected.size())
 	if not ModCards.last_errors.is_empty():
@@ -357,9 +346,6 @@ func _apply() -> void:
 	Assets.reindex()
 	CardDB.load_db()
 	_refresh()
-	if CardDB.mod_cards.size() > 0:
-		_status.add_theme_color_override("font_color", OK_COLOR)
-		_status.text = _t("cards_total") % CardDB.mod_cards.size()
 
 
 func _toggled(pressed: bool, id: String) -> void:

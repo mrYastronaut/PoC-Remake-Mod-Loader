@@ -47,6 +47,7 @@ var _sort_properties := PackedByteArray()
 
 const CENTER_X := 210.0
 const CardMotion := preload("res://core/deck_card_motion.gd")
+const KaibaDetailWave := preload("res://scenes/deck_editor/kaiba_detail_wave.gd")
 ## Bolsa (4538a0: 0x2ac + DAT_005af83c). La barra de desplazamiento no se mueve.
 const KABAN_X := {false: 684.0, true: 584.0}     # bolsa plegada / desplegada
 const RIGHT_X := {false: 769.0, true: 769.0}
@@ -181,6 +182,7 @@ var _bag_direction := 0            # +118: 1 abre, 2 cierra
 var _bag_flights: Array[Dictionary] = []  # 4551b0: objeto temporal, prioridad3000
 var _replacement := {}              # 457270 estados1..3: mazo pendiente tras importar
 var _replacement_phase := 0
+var _replacement_column_tick := -1
 var _trunk_scroll := 0
 var _nav_region := 0
 var _nav_indices := [0,0,0,0,0]
@@ -257,6 +259,10 @@ var _text_font := SystemFont.new()
 var _trunk_name_font := SystemFont.new()
 var _detail := RichTextLabel.new()
 var _detail_reveal := preload("res://core/card_detail_reveal.gd").new()
+var _detail_wave: KaibaDetailWave
+var _detail_wave_main_tick := -1
+var _detail_wave_copy: BackBufferCopy
+var _detail_wave_rows: Array[ColorRect] = []
 var _stats := Label.new()
 var _detail_clip: Control
 var _detail_scroll: NativeScrollBar
@@ -317,7 +323,8 @@ func _ready() -> void:
 	if _swap:
 		_focus = "deck"
 		_move_deck_zone(0)
-		_show_detail(_deck_card())
+		# El intercambio de Kaiba entra sin carta en el panel de detalle.
+		_show_detail({} if game == "kaiba" else _deck_card())
 	else:
 		# Y45a7d0: la carta senalada (DAT_005af82c) sale de la que hay bajo el puntero y
 		# empieza nula, asi que el panel muestra el reverso y la bolsa no lleva marco.
@@ -331,7 +338,7 @@ func _ready() -> void:
 # --- datos ---------------------------------------------------------------------------------
 
 func _load_deck() -> void:
-	var saved := SaveData.deck(game)
+	var saved := SaveData.deck(game) if _swap else SaveData.deck_for_edit(game)
 	for zone in ["main", "side", "fusion"]:
 		var ids: Array = []
 		for id in saved.get(zone, []):
@@ -340,7 +347,7 @@ func _load_deck() -> void:
 		_deck_criteria[zone] = "default"
 	if not _swap:
 		# 458610 ->436e80: Deck.ydc activo tambien figura en el catalogo publico.
-		Ydc.save(_decks_dir().path_join("Deck.ydc"), _deck, SaveData.deck_file_header())
+		Ydc.save(_decks_dir().path_join("Deck.ydc"), SaveData.deck(game), SaveData.deck_file_header())
 	_sort_deck()
 
 
@@ -629,6 +636,42 @@ func _build_detail() -> void:
 		_detail_scroll.step = 19
 		_detail_scroll.scrolled.connect(func(value: int): _detail.position.y = -value)
 		add_child(_detail_scroll)
+		if game == "kaiba":
+			_detail_wave = KaibaDetailWave.new()
+			_detail_wave_copy = BackBufferCopy.new()
+			_detail_wave_copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
+			_detail_wave_copy.rect = Rect2(-2, 0, native_box.size.x + 4, native_box.size.y)
+			_detail_wave_copy.hide()
+			_detail_clip.add_child(_detail_wave_copy)
+			for _band in 3:
+				var band := ColorRect.new()
+				var effect := ShaderMaterial.new()
+				effect.shader = preload("res://scenes/deck_editor/kaiba_detail_wave.gdshader")
+				band.material = effect
+				band.size = Vector2(native_box.size.x, 8)
+				band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				band.hide()
+				_detail_clip.add_child(band)
+				_detail_wave_rows.append(band)
+
+
+func _advance_detail_wave(right_held: bool) -> void:
+	if _detail_wave == null:
+		return
+	_detail_wave.tick(not _detail_card.is_empty(), right_held,
+		int(_detail_clip.size.y), _detail.get_content_height())
+	_detail_wave_copy.visible = not _detail_wave.bands.is_empty()
+	for index in _detail_wave_rows.size():
+		var row := _detail_wave_rows[index]
+		row.visible = index < _detail_wave.bands.size()
+		if not row.visible:
+			continue
+		var band: Dictionary = _detail_wave.bands[index]
+		var shifts: PackedInt32Array = band.shifts
+		row.position.y = band.y
+		row.material.set_shader_parameter("upper", Vector4(shifts[0], shifts[1], shifts[2], shifts[3]))
+		row.material.set_shader_parameter("lower", Vector4(shifts[4], shifts[5], shifts[6], shifts[7]))
+		row.material.set_shader_parameter("strength", band.alpha / 256.0)
 
 func _update_detail_scroll() -> void:
 	if _detail_scroll == null: return
@@ -885,8 +928,15 @@ func _buttons() -> Dictionary:
 	if _bag_progress != 0:
 		var control_y := -40 + maxi(0, _bag_progress - 128) * 40 / 128
 		out["filter_label"] = {"rect": Rect2(_kaban_x() + 46, 4 + control_y, 90, 22), "on": null, "push": null}
-		out["sort"] = {"rect": Rect2(_kaban_x() + 146, control_y, 30, 31), "on": null, "push": null}
+		out["sort"] = {"rect": _sort_button_rect(control_y), "on": null, "push": null}
 	return out
+
+
+func _sort_button_rect(control_y: int) -> Rect2:
+	# El marco dorado de Joey mide 28x27. Abierto, su icono de 22x21 empieza en (734, 9).
+	if game == "joey":
+		return Rect2(_kaban_x() + 147, control_y + 6, 28, 27)
+	return Rect2(_kaban_x() + 146, control_y, 30, 31)
 
 
 func _cap_button(script: String, pos: Vector2) -> Dictionary:
@@ -1090,6 +1140,14 @@ func _draw_deck_card(canvas: CanvasItem, e: Dictionary) -> void:
 		canvas.draw_texture(CardDB.card_texture(e["id"], true), -Vector2(CARD_W / 2, CARD_H / 2))
 		canvas.draw_set_transform(Vector2.ZERO)
 		return
+	if motion.get("mode", 0) == 3:
+		var face: int = motion.face
+		var width := int(CARD_W) * absi(face - 0x80) / 0x80
+		if width > 0:
+			var texture := CardDB.card_texture(e["id"], true) if face >= 0x80 else Assets.texture("common/mini/card_ura.png")
+			var size := Vector2(width, CARD_H)
+			canvas.draw_texture_rect(texture, Rect2(center - size / 2, size), false)
+		return
 	canvas.draw_texture(CardDB.card_texture(e["id"], true), center - Vector2(CARD_W / 2, CARD_H / 2), _card_tint(e))
 	if _marks.has(e["key"]):
 		_draw_waku(canvas, center, 0, false, e["key"])
@@ -1267,10 +1325,13 @@ func _draw_trunk_header() -> void:
 	var font: Layout = _scripts["font"]
 	# 44d0c0/44e610/46ddb0: fondo con gemas, fijo en620; los botones son capas On/Push.
 	draw_texture(_script_tex("kaban_list", 2), Vector2(620, _trunk_header_background_y()))
-	var sort_strip := _tex(font.resource(11))  # icon_sort: 14 iconos de 30
+	var sort_strip := _tex(font.resource(11))  # icon_sort: 14 iconos.
 	var active: int = SORT_ICON[_sort]
 	var sw := sort_strip.get_width() / 14.0
-	draw_texture_rect_region(sort_strip, Rect2(Vector2(_kaban_x() + 146, control_y), Vector2(sw, sort_strip.get_height())),
+	var button := _sort_button_rect(control_y)
+	var icon_size := Vector2(sw, sort_strip.get_height())
+	var icon_position := button.get_center() - icon_size / 2.0 if game == "joey" else button.position
+	draw_texture_rect_region(sort_strip, Rect2(icon_position, icon_size),
 			Rect2(active * sw, 0, sw, sort_strip.get_height()))
 
 
@@ -1292,6 +1353,15 @@ func _draw_rect_selection() -> void:
 func _process(delta: float) -> void:
 	if _swap: _swap_transition.advance(delta)
 	_clock += NativeClock.ticks(delta)
+	var steps := int(_clock)
+	if _detail_wave != null and steps > 0:
+		# 40c370 avanza el reloj durante el barrido aunque 448a00 no dibuje.
+		if _detail_wave_main_tick < 0:
+			_detail_wave_main_tick = Game.native_tick
+		else:
+			var expected_tick := _detail_wave_main_tick + steps
+			_detail_wave.clock += maxi(0, Game.native_tick - expected_tick)
+			_detail_wave_main_tick = maxi(Game.native_tick, expected_tick)
 	while _clock >= 1.0:
 		_clock -= 1.0
 		_detail.visible_characters = _detail_reveal.step()
@@ -1321,23 +1391,35 @@ func _deck_valid(deck: Dictionary) -> bool:
 	return main >= MAIN_MIN and main <= MAIN_MAX and deck["side"].size() <= SIDE_MAX
 
 
+func _persist_edit(deck: Dictionary) -> void:
+	# El intercambio del match sólo es válido al confirmar el balance completo.
+	if _swap:
+		return
+	SaveData.set_edited_deck(game, deck.duplicate(true), _deck_valid(deck))
+	_dirty = not SaveData.save()
+	if not _dirty:
+		CloudSync.sync_now(false)
+
+
 func _leave() -> void:
 	if _swap:
 		if not _swap_valid():
 			_message("swapdeckerror", "dlg_text_ok")
 			return
 		SaveData.set_deck(game, _deck.duplicate(true))
-		SaveData.save()
+		if SaveData.save():
+			CloudSync.sync_now(false)
 		Audio.play_sfx("%s/voice/internal/decide.wav" % game)   # 0x10000001
 		Game.after_swap(game)
 		return
 	if not _deck_valid(_deck):
 		_message("deckerror", "dlg_ok_ok_derr")
 		return
-	if _dirty:
-		SaveData.set_deck(game, _deck.duplicate(true))
 	_save_settings()
-	SaveData.save()
+	if _dirty:
+		_persist_edit(_deck)
+	else:
+		SaveData.save()
 	Audio.play_sfx("%s/voice/internal/return.wav" % game)
 	Game.open_title(game, "deck")
 
@@ -1353,7 +1435,8 @@ func _toggle_window() -> void:
 	_bag_direction = 2 if _bag_progress != 0 else 1
 	_expanded = _bag_direction == 1
 	_relayout()
-	Audio.play_sfx("%s/voice/internal/decide.wav" % game)
+	# Y447800/Ka448850/Jo46cea0 piden card_open al abrir o cerrar la bolsa.
+	Audio.play_sfx("%s/voice/internal/card_open.wav" % game)
 
 
 # --- reglas del original -------------------------------------------------------------------
@@ -1462,11 +1545,14 @@ func _drop(dest: int, by_mouse: bool, shift: bool) -> void:
 		return
 	_undo.resize(_undo_at)
 	_undo.append({"from": src, "to": dest, "ids": moved})
+	# Joey 462ca0: nueve posiciones de anillo, una reservada para marcar el límite.
+	if game == "joey" and _undo.size() > 8:
+		_undo.pop_front()
 	_undo_at = _undo.size()
 	_relayout()
 	if not shift:
 		_held = 0
-	_dirty = true
+	_persist_edit(_deck)
 	if _swap:
 		_swap_transition.set_balance(_swap_balance())
 	Audio.play_sfx("%s/voice/internal/card_move.wav" % game)
@@ -1558,7 +1644,7 @@ func _undo_step(redo: bool) -> void:
 			start = _pos.get(key, start)
 		_move_one(key, from, to, start, true)
 	_relayout()
-	_dirty = true
+	_persist_edit(_deck)
 	if _swap:
 		_swap_transition.set_balance(_swap_balance())
 
@@ -1586,11 +1672,11 @@ func _open_sort(at := Vector2(-1, -1)) -> void:
 		var b: Array = SORT_BUTTONS[i]
 		var location: Vector2 = SORT_POS.get(game, SORT_POS.yugi)[i]
 		d.add_button(b[0], location, _script_tex(b[1], 0), _script_tex(b[1], 1))
+	d.closing.connect(func(id: String) -> void:
+		Audio.play_sfx("%s/voice/internal/%s.wav" % [game, "return" if id == "cancel" else "decide"]))
 	d.closed.connect(func(id: String) -> void:
 		_modal = null
-		if id == "cancel":
-			Audio.play_sfx("%s/voice/internal/return.wav" % game)
-		else:
+		if id != "cancel":
 			if at.x < 0: _sort = id
 			var changed: Array = []
 			for zone in ZONES:
@@ -1599,8 +1685,7 @@ func _open_sort(at := Vector2(-1, -1)) -> void:
 					changed.append(zone)
 			_sort_deck(changed)
 			_relayout()
-			_apply_view()
-			Audio.play_sfx("%s/voice/internal/decide.wav" % game))
+			_apply_view())
 	if at.x < 0:
 		Audio.play_sfx("%s/voice/internal/decide.wav" % game)
 	_open_modal(d)
@@ -1761,30 +1846,32 @@ func _import(name: String) -> void:
 		_message("warning", "dlg_ok_ok_cerr", Vector2(w.position(0)), missing,
 			func(): _accept_import(cleaned.deck))
 		return
-	_accept_import(cleaned.deck)
+	_accept_import(cleaned.deck, game != "yugi")
 
 func _import_error(message_id: int, ok_script: String) -> void:
 	var labels: Variant = Assets.dialog_texts()
 	var text := str(labels[message_id]) if labels != null and message_id < labels.size() else ""
 	_message("warning", ok_script, Vector2(-1, -1), PackedStringArray([text]))
 
-func _accept_import(deck: Dictionary) -> void:
-	_begin_replacement(deck)
+func _accept_import(deck: Dictionary, staggered := false) -> void:
+	_begin_replacement(deck, staggered)
 	_clear_selection()
 	_marks.clear()
 	_undo.clear()
 	_undo_at = 0
-	_dirty = true
+	_persist_edit(deck)
 	_deck_cursor = {"zone": "main", "index": 0}
 	Audio.play_sfx("%s/voice/internal/decide.wav" % game)
 
 
 ## Y45ba80 inicia +1cc=1; 457270 recoge las cartas antiguas antes de recargar.
-func _begin_replacement(deck: Dictionary) -> void:
+func _begin_replacement(deck: Dictionary, staggered := false) -> void:
 	_replacement = deck.duplicate(true)
-	_replacement_phase = 1
+	_replacement_phase = 10 if staggered else 1
 	_sync_uids()
 	_anim.clear()
+	if staggered:
+		return
 	for z in 3:
 		for uid in _uids[ZONES[z]]:
 			_anim[uid] = CardMotion.gather(_pos[uid], _gather_center(z))
@@ -1797,6 +1884,9 @@ func _gather_center(zone: int) -> Vector2:
 func _replacement_tick() -> void:
 	if _replacement_phase == 0:
 		return
+	if _replacement_phase >= 10:
+		_replacement_flip_tick()
+		return
 	for a in _anim.values():
 		if a.has("mode") and not a.done:
 			return
@@ -1804,6 +1894,54 @@ func _replacement_tick() -> void:
 		# 457270 caso2 solo pasa a3; la recarga ocurre en la siguiente actualizacion.
 		_replacement_phase = 2
 		return
+	_install_replacement(false)
+	_replacement = {}
+	_replacement_phase = 0
+
+## Ka458d40/Jo469fc0: importación limpia, una columna cada dos ticks.
+func _replacement_flip_tick() -> void:
+	match _replacement_phase:
+		10:
+			_replacement_column_tick = -1
+			_replacement_phase = 11
+		11, 14:
+			_replacement_column_tick += 1
+			if _replacement_column_tick & 1 == 0:
+				return
+			var revealing := _replacement_phase == 14
+			var column := _replacement_column_tick / 2
+			var per_row := _per_row()
+			var started := false
+			for zone in ZONES:
+				var uids: Array = _uids[zone]
+				var stride := per_row if zone == "main" else maxi(uids.size(), 1)
+				for row in range(0, uids.size(), stride):
+					# Al revelar, todas las filas parten del ancho de la primera.
+					var span := mini(stride, uids.size())
+					var local := span - 1 - column if revealing else column
+					var index := row + local
+					if local >= 0 and local < span and index < uids.size():
+						var uid: int = uids[index]
+						_anim[uid] = CardMotion.flip(_pos[uid], revealing)
+						started = true
+			if not started:
+				_replacement_phase += 1
+		12, 15:
+			for motion in _anim.values():
+				if not motion.get("done", false):
+					return
+			if _replacement_phase == 12:
+				_replacement_column_tick = -1
+				_replacement_phase = 13
+			else:
+				_anim.clear()
+				_replacement = {}
+				_replacement_phase = 0
+		13:
+			_install_replacement(true)
+			_replacement_phase = 14
+
+func _install_replacement(staggered: bool) -> void:
 	_anim.clear()
 	for z in 3:
 		var zone: String = ZONES[z]
@@ -1825,10 +1963,11 @@ func _replacement_tick() -> void:
 	for z in 3:
 		var zone: String = ZONES[z]
 		for uid in _uids[zone]:
+			if staggered:
+				_anim[uid] = CardMotion.flip(_pos[uid], true, true)
+				continue
 			_anim[uid] = CardMotion.settle(_gather_center(z), _pos[uid])
 			_pos[uid] = _gather_center(z)
-	_replacement = {}
-	_replacement_phase = 0
 
 
 # --- entrada ----------------------------------------------------------------------------
@@ -1878,6 +2017,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _modal != null:
+		return
+	if event.get_meta("android_back", false) and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_leave()
 		return
 	if _trunk_bar != null and _trunk_bar.handle(event):
 		get_viewport().set_input_as_handled()
@@ -2184,6 +2327,7 @@ func _native_tick() -> void:
 	_advance_anims()
 	_advance_new()
 	_detail_flip.tick()
+	_advance_detail_wave(PlatformInput.mouse_pressed(MOUSE_BUTTON_RIGHT))
 
 
 ## 0x45a7d0: raton y teclado del mazo en un tick.

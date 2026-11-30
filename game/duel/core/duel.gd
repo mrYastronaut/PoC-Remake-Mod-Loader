@@ -14,6 +14,10 @@ var options := 0
 var seed := 0
 
 
+func hand_face_up(p: int) -> bool:
+	return f5450e0(p) != 0
+
+
 ## Carga tablas de cartas e imagen de datos. Devuelve null si falta algo en data/.
 static func create(data_dir: String, game_id: String = "yugi") -> Duel:
 	if game_id not in ["yugi", "kaiba", "joey"]:
@@ -230,6 +234,7 @@ func f541850(opts: int) -> int:
 
 ## FUN_0053b6f0: limpia el estado del duelo.
 func f53b6f0() -> int:
+	_animation_request.clear()
 	m.clear(0xa16180, 8)
 	m.clear(0xa11940, 0x1af8)
 	m.clear(0xa161a0, 0x34)

@@ -163,7 +163,7 @@ def validate_mod(folder: Path) -> tuple[list[str], list[str]]:
         if not (folder / script).is_file():
             errors.append(f"falta el script {script}")
     if data.get("scripts"):
-        warnings.append("este mod ejecuta codigo: el jugador debe activar 'Permitir mods que ejecutan codigo'")
+        warnings.append("este mod incluye scripts (codigo que se ejecuta con el juego): instalalo solo si confias en su autor")
     cards_path = folder / "cards.json"
     if cards_path.is_file():
         try:

@@ -29,6 +29,12 @@ static func voice_ms(path: String) -> int:
 		_voice_ms[path] = int(stream.get_length() * 1000) if stream != null else 0
 	return int(_voice_ms[path] * maxf(1.0, Engine.time_scale))
 
+
+static func _voice_wait_ticks(path: String) -> int:
+	if Audio.level == 0 or Audio.voice_disabled(path):
+		return 0
+	return int(ceil(NativeClock.ticks(voice_ms(path) / 1000.0)))
+
 static func animation_index(code: int, group: int, frame: int, voice_duration_ms: int, tick: int) -> int:
 	var mode := code % 1000
 	var voice_ticks := voice_duration_ms / 33
@@ -320,22 +326,28 @@ static func _kaiba(d: Dictionary, duel: Duel) -> Dictionary:
 				if type == 21: return _portrait(d, "reaction11", "ka46")
 				if type == 22: return _portrait(d, "reaction03" if card == 0x3f0 else "reaction11", "ka48" if card == 0x3f0 else "ka51")
 			elif card == 0x3c0: return _portrait(d, "reaction12", "ka68")
+			elif card == 0x4c4: return _ka_voice(d, 0x62) # Soul Exchange.
 			elif card not in [0x290, 0x3ca]:
 				# 401e40: las cartas con voz propia hablan sea cual sea su tipo (Ancient Lamp 0x4db, un
 				# monstruo, dice Ka64); solo la voz por defecto exige tipo 21 (cotejo por valores).
-				var voices := {0x150: "ka23", 0x294: "ka17", 0x3ab: "ka27", 0x3ea: "ka24", 0x3f0: "ka25", 0x403: "ka24", 0x420: "ka26", 0x4be: "ka66", 0x4db: "ka64"}
+				var voices := {0x150: "ka23", 0x294: "ka17", 0x3ab: "ka27", 0x3ea: "ka26", 0x3f0: "ka25", 0x403: "ka24", 0x4db: "ka64"}
 				if voices.has(card): return _portrait(d, "reaction09", voices[card])
 				if type == 21: return _portrait(d, "reaction09", "ka21")
 		"reaction_card": # 402600 -> tabla 59d4ac -> 401c80. Humano no retrato.
 			if p == 0 or card == 0x3c0: return {}
-			if card in [0x290, 0x294, 0x3ca, 0x3f0] and type != 22: return {}
+			var voice_id: int = {0x290: 0x61, 0x3ca: 0x63}.get(card, 0)
+			if card == 0x294: voice_id = 0x2f + (visual_rand(duel) & 1)
+			if card == 0x3f0: voice_id = 0x3f + (visual_rand(duel) & 1)
+			if voice_id != 0:
+				if type == 22: return _portrait(d, "reaction09", "ka%02d" % (voice_id - 0x20))
+				return _ka_voice(d, voice_id)
 			if type == 21:
 				var variant := (visual_rand(duel) & 1) * 2 if duel.m.u8(0xa133f2) & 1 else visual_rand(duel) % 3
 				return _portrait(d, "reaction05", "ka%02d" % (18 + variant))
 			if type == 22:
 				# 401c80: Ka45 si 56e150 (Yu53b880, subtipo) vale 2; antes se miraba el modo de juego
 				# (cotejo por valores de la tanda variada, 30-10-2026).
-				var voice := "ka%02d" % (31 + (visual_rand(duel) & 1)) if card == 0x3f0 else "ka%02d" % (15 + (visual_rand(duel) & 1)) if card == 0x294 else "ka65" if card == 0x290 else "ka67" if card == 0x3ca else "ka45" if duel.f53b880(index) == 2 else "ka22"
+				var voice := "ka45" if duel.f53b880(index) == 2 else "ka22"
 				return _portrait(d, "reaction09", voice)
 		"reaction_lp": # 4028e0, selección determinista exacta sin RNG.
 			var delta: int = int(d.get("delta", 0))
@@ -448,6 +460,10 @@ static func render(owner: Node2D, event: Dictionary, frame: int) -> void:
 	_sprite(canvas, portrait_game, layout.resource(0), origin)
 	var visual_tick: Variant = owner.get("visual_tick")
 	var tick := int(visual_tick) if visual_tick != null else int(event.get("visual_tick_origin", 0)) + frame
+	# 40c140 / 40c370 incrementan después de dibujar. Los ojos y la boca conservan
+	# la fase del bucle global, también al entrar al duelo desde otra pantalla.
+	if visual_tick != null and portrait_game in ["yugi", "kaiba"]:
+		tick = maxi(0, Game.native_tick - 1)
 	var duration_ms: int = int(event.get("voice_duration_ms", voice_ms(event.get("sound", ""))))
 	if event.get("sound_after_played", false): duration_ms = voice_ms(event["sound_after"])
 	for group in range(5, mini(layout.items.size(), 14), 3):
@@ -456,6 +472,24 @@ static func render(owner: Node2D, event: Dictionary, frame: int) -> void:
 		var code := full_code % 1000
 		var index := animation_index(full_code, group, frame, duration_ms, tick)
 		match code:
+			10, 11:
+				if portrait_game != "joey": continue
+				# Joey 416bc0: mueve la mano antes de dibujar ojos y boca.
+				var voice_ticks := duration_ms / 33
+				var start := mini(16, (voice_ticks if voice_ticks > 0 else 32) / 2)
+				if code == 11:
+					var weight := (frame << 8) / start if frame < start else 256
+					var from := layout.position(group + 1)
+					var to := layout.position(group + 2)
+					var at := Vector2i((from.x * (256 - weight) + to.x * weight) >> 8,
+						(from.y * (256 - weight) + to.y * weight) >> 8)
+					_sprite(canvas, portrait_game, layout.resource(group + 1), origin + Vector2(at))
+				elif frame >= start and group + 4 < layout.items.size():
+					var step := mini((frame - start) / 2, maxi(full_code / 1000, 2) - 1)
+					for first in [group + 3, group + 1]:
+						var piece: int = first + step
+						if piece < layout.items.size():
+							_sprite(canvas, portrait_game, layout.resource(piece), origin + Vector2(layout.position(piece)))
 			5:
 				var a := origin + Vector2(layout.position(group + 1))
 				var b := origin + Vector2(layout.position(group + 2))
@@ -541,8 +575,8 @@ static func _summon(d: Dictionary, duel: Duel) -> Dictionary:
 	var intro := "yugi/voice/internal/yugi_%02d.wav" % (4 + random % 3)
 	var second := "yugi/voice/internal/yugi_%02d.wav" % (8 if int(args[2]) == 1 else 7)
 	var final_voice := "yugi/voice/internal/yugi_%02d.wav" % (11 if int(args[0]) == 0x26 else 10 if int(args[0]) == 0x15 else 9)
-	var second_frame := maxi(65, 32 + int(ceil(NativeClock.ticks(voice_ms(intro) / 1000.0))))
-	var final_frame := second_frame + maxi(33, int(ceil(NativeClock.ticks(voice_ms(second) / 1000.0))))
+	var second_frame := maxi(65, 32 + _voice_wait_ticks(intro))
+	var final_frame := second_frame + maxi(33, _voice_wait_ticks(second))
 	d.merge({"mode": "summon_portrait", "random": random, "second_frame": second_frame, "final_frame": final_frame, "frames": final_frame + 33, "sound": "yugi/voice/stream/j_bm.wav", "sounds": [[32, intro], [second_frame, second], [final_frame, final_voice]]}, true)
 	return d
 
@@ -565,19 +599,22 @@ static func _gofu(d: Dictionary, duel: Duel) -> Dictionary:
 	var random := visual_rand(duel) & 1
 	var first := "yugi/voice/internal/yugi_%02d.wav" % (15 + random)
 	var second := "yugi/voice/internal/yugi_17.wav"
-	var second_frame := maxi(80, 15 + int(ceil(NativeClock.ticks(voice_ms(first) / 1000.0))))
-	var final_frame := second_frame + maxi(33, int(ceil(NativeClock.ticks(voice_ms(second) / 1000.0))))
+	# La pista de entrada arranca al crear el retrato. El contador del efecto
+	# empieza nueve ticks después, cuando suena gofuken (trazas Yugi 7 y 8).
+	var lead_in := 9
+	var second_frame := lead_in + maxi(80, 15 + _voice_wait_ticks(first))
+	var final_frame := second_frame + maxi(33, _voice_wait_ticks(second))
 	d.merge({"mode": "gofu_portrait", "random": random, "second_frame": second_frame,
-			"final_frame": final_frame, "frames": final_frame + 9,
+			"lead_in": lead_in, "final_frame": final_frame, "frames": final_frame + 9,
 			"sound": "yugi/voice/stream/j_hg.wav",
-			"sounds": [[0, "yugi/voice/internal/gofuken.wav"], [15, first], [second_frame, second]]}, true)
+			"sounds": [[lead_in, "yugi/voice/internal/gofuken.wav"], [lead_in + 15, first], [second_frame, second]]}, true)
 	return d
 
-## Contador del dibujo en el fotograma `frame` (0 = primer update, c = 4).
+## Contador del dibujo en el fotograma `frame` (primer update c = 4).
 static func gofu_counter(event: Dictionary, frame: int) -> int:
 	if frame >= int(event["final_frame"]): return 0x20000 + (frame - int(event["final_frame"])) * 4
 	if frame >= int(event["second_frame"]): return 0x10000 + (frame - int(event["second_frame"])) * 4
-	return (frame + 1) * 4
+	return maxi(0, frame - int(event.get("lead_in", 0)) + 1) * 4
 
 static func _render_gofu(owner: Node2D, event: Dictionary, frame: int) -> void:
 	_timed_sounds(event, frame)
@@ -658,8 +695,16 @@ static func _render_summon(owner: Node2D, event: Dictionary, frame: int) -> void
 				var index: int = [0, 6, 7, 6][mouth]
 				_sprite(owner, "yugi", layout.resource(index), origin + Vector2(layout.position(index)))
 	if counter > 127:
+		# 40db06: redibuja solo la parte del bocadillo inicial sobre el fondo azul.
+		# El segundo bocadillo permanece en la superficie por encima de ese recorte.
 		var speech := 8 + random % 3
-		_sprite(owner, "yugi", layout.resource(speech), Vector2(layout.position(speech)))
+		var foreground := _sprite(owner, "yugi", layout.resource(speech), Vector2(layout.position(speech)))
+		if foreground != null:
+			var top := maxf(0, layout.position(0).y - foreground.position.y)
+			var size := foreground.texture.get_size()
+			foreground.region_enabled = true
+			foreground.region_rect = Rect2(0, top, size.x, maxf(0, size.y - top))
+			foreground.position.y += top
 	if counter >= 0x20000 and counter < 0x20080:
 		var label := _sprite(owner, "yugi", layout.resource(1), Vector2.ZERO)
 		if label != null:

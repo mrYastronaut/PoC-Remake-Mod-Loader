@@ -7,10 +7,14 @@ const REPOSITORY := "https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remak
 const API := "https://api.github.com/repos/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases?per_page=100"
 const HEADERS := ["Accept: application/vnd.github+json", "User-Agent: PowerOfChaos-AndroidUpdater"]
 const APK := "PowerOfChaos-Android.apk"
+const APK_ARMV7 := "PowerOfChaos-Android-ARMv7.apk"
 var current := "v" + str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 var version_code := 0
 var certificate := ""
+var android_abi := "arm64"
 var available := ""
+var release_notes := ""
+var release_history: Array[Dictionary] = []
 var state := "idle"
 var detail := ""
 var _http := HTTPRequest.new()
@@ -35,6 +39,7 @@ func _ready() -> void:
 			current = str(info.get("version", current))
 			version_code = int(info.get("android_version_code", 0))
 			certificate = str(info.get("android_signing_sha256", "")).to_lower()
+			if info.get("android_abi") == "armv7": android_abi = "armv7"
 	_http.timeout = 30
 	_http.body_size_limit = 4 * 1024 * 1024
 	_http.use_threads = true
@@ -57,6 +62,8 @@ func check_once() -> void:
 func check() -> void:
 	if state in ["checking", "validating"]: return
 	available = ""
+	release_notes = ""
+	release_history.clear()
 	_state("checking")
 	_request(API, "releases")
 
@@ -88,14 +95,22 @@ static func newer(candidate: String, installed: String) -> bool:
 static func trusted_asset(url: String) -> bool:
 	return url.begins_with(REPOSITORY + "/releases/download/") and not "?" in url and not "#" in url
 
+
+func _apk_name() -> String:
+	return APK_ARMV7 if android_abi == "armv7" else APK
+
 func select_release(releases: Array, request_metadata := true) -> void:
 	available = ""
+	release_notes = ""
 	_asset_url = ""
 	_metadata_url = ""
+	var expected_apk := _apk_name()
+	var metadata_name := "ANDROID_RELEASE-ARMv7.json" if android_abi == "armv7" else "ANDROID_RELEASE.json"
+	var history: Array[Dictionary] = []
 	for release: Variant in releases:
 		if not release is Dictionary or release.get("draft", false): continue
 		var tag := str(release.get("tag_name", ""))
-		if not newer(tag, current) or (available != "" and not newer(tag, available)): continue
+		if version_parts(tag).is_empty(): continue
 		if release.get("prerelease", false) and not "-" in current: continue
 		var apk := ""
 		var metadata := ""
@@ -105,12 +120,19 @@ func select_release(releases: Array, request_metadata := true) -> void:
 			if not asset is Dictionary or asset.get("state", "uploaded") != "uploaded": continue
 			var url := str(asset.get("browser_download_url", ""))
 			if not trusted_asset(url) or not url.begins_with(REPOSITORY + "/releases/download/" + tag + "/"): continue
-			if asset.get("name") == APK: apk = url
-			elif asset.get("name") == "ANDROID_RELEASE.json": metadata = url
+			if asset.get("name") == expected_apk and url.get_file() == expected_apk: apk = url
+			elif asset.get("name") == metadata_name and url.get_file() == metadata_name: metadata = url
 		if apk != "" and metadata != "":
+			var body: Variant = release.get("body")
+			var notes: String = body.strip_edges() if body is String else ""
+			history.append({"tag": tag, "notes": notes})
+			if not newer(tag, current) or (available != "" and not newer(tag, available)): continue
 			available = tag
+			release_notes = notes
 			_asset_url = apk
 			_metadata_url = metadata
+	history.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return newer(a.tag, b.tag))
+	release_history = history.slice(0, 3)
 	if available.is_empty():
 		_state("current")
 	else:
@@ -118,7 +140,8 @@ func select_release(releases: Array, request_metadata := true) -> void:
 		if request_metadata: _request(_metadata_url, "metadata")
 
 func validate_metadata(info: Variant) -> bool:
-	if not info is Dictionary or info.get("package") != "org.porttesting.powerofchaos" or info.get("version") != available or info.get("apk") != APK or info.get("original_game_data_included", true):
+	if not info is Dictionary or info.get("package") != "org.porttesting.powerofchaos" or info.get("version") != available \
+			or info.get("apk") != _apk_name() or info.get("abi", "arm64") != android_abi or info.get("original_game_data_included", true):
 		_fail("Información Android inválida. / Invalid Android release metadata.")
 		return false
 	var sha := str(info.get("sha256", "")).to_lower()
@@ -153,7 +176,7 @@ func download() -> void:
 		_fallback("No se puede guardar la descarga. / Cannot store the download.")
 		return
 	_remove_downloads()
-	_http.download_file = _directory.path_join(APK.get_basename() + ".download")
+	_http.download_file = _directory.path_join(_apk_name().get_basename() + ".download")
 	_http.body_size_limit = DOWNLOAD_LIMIT
 	_http.timeout = 600
 	_state("downloading")
@@ -171,7 +194,7 @@ func _downloaded(path: String) -> void:
 		_fallback("La descarga no supera SHA-256. / Download checksum mismatch.")
 		return
 	# El instalador de Android reconoce el paquete por su extensión .apk.
-	_ready_apk = _directory.path_join(APK)
+	_ready_apk = _directory.path_join(_apk_name())
 	if DirAccess.rename_absolute(path, _ready_apk) != OK:
 		_fallback("No se pudo preparar el APK. / Could not prepare the APK.")
 		return
@@ -209,7 +232,8 @@ func _reset_http() -> void:
 
 func _remove_downloads() -> void:
 	if _directory.is_empty(): return
-	for name in [APK, APK.get_basename() + ".download"]:
+	var apk := _apk_name()
+	for name in [apk, apk.get_basename() + ".download"]:
 		if FileAccess.file_exists(_directory.path_join(name)):
 			DirAccess.remove_absolute(_directory.path_join(name))
 	_ready_apk = ""

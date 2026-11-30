@@ -122,17 +122,14 @@ func _run() -> void:
 		many.append("scripts/s%d.gd" % i)
 	check(not ModRegistry.parse_manifest(manifest("s1", {"scripts": many}), "s1")["ok"], "mas de 8 scripts rechazado")
 
-	# --- ModScripts: permiso del jugador, scripts activos y carga ---
+	# --- ModScripts: always-on scripts for enabled mods and script loading ---
 	write(mods.path_join("scr1/mod.json"), manifest("scr1", {"scripts": ["scripts/a.gd"]}))
 	write(mods.path_join("scr1/scripts/a.gd"), "extends ModScript\nfunc _init() -> void:\n\teffects = [\"t\"]\n")
 	write(mods.path_join("scr1/scripts/bad.gd"), "this is not gdscript\n")
 	write(mods.path_join("scr1/scripts/other.gd"), "extends RefCounted\n")
 	ModRegistry.set_enabled(storage, ["scr1"])
-	check(not ModScripts.allowed(storage), "los scripts estan desactivados por defecto")
-	check(ModScripts.active_scripts(storage).is_empty(), "sin permiso no hay scripts activos")
-	check(ModScripts.set_allowed(storage, true) and ModScripts.allowed(storage), "el jugador permite los scripts")
 	var active_scripts := ModScripts.active_scripts(storage)
-	check(active_scripts.size() == 1 and active_scripts[0]["mod"] == "scr1" and str(active_scripts[0]["path"]).ends_with("scr1/scripts/a.gd"), "con permiso: el script del mod activo (%s)" % str(active_scripts))
+	check(active_scripts.size() == 1 and active_scripts[0]["mod"] == "scr1" and str(active_scripts[0]["path"]).ends_with("scr1/scripts/a.gd"), "se carga el script del mod activo (%s)" % str(active_scripts))
 	var loaded := ModScripts.instantiate(str(active_scripts[0]["path"]))
 	check(loaded != null and loaded.effects == ["t"], "el script se compila y es un ModScript")
 	check(ModScripts.instantiate(mods.path_join("scr1/scripts/bad.gd")) == null, "un script que no compila se rechaza")
@@ -140,7 +137,6 @@ func _run() -> void:
 	check(ModScripts.instantiate(mods.path_join("scr1/scripts/missing.gd")) == null, "un script que no existe se rechaza")
 	ModRegistry.set_enabled(storage, [])
 	check(ModScripts.active_scripts(storage).is_empty(), "un mod desactivado no aporta scripts")
-	ModScripts.set_allowed(storage, false)
 	ModRegistry.remove(storage, "scr1")
 
 	if failures.is_empty():

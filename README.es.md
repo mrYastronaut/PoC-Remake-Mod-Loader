@@ -6,18 +6,21 @@
 
 [English](README.md) | **Español**
 
-[![Descargar EXE para Windows](https://img.shields.io/badge/Descargar_EXE-Windows-2ea44f?style=for-the-badge)](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.40/PowerOfChaos.exe)
+[![Descargar EXE para Windows](https://img.shields.io/badge/Descargar_EXE-Windows-2ea44f?style=for-the-badge)](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.50/PowerOfChaos.exe)
 
-[![Descargar APK Android](https://img.shields.io/badge/Android-APK-3DDC84?style=for-the-badge)](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.40/PowerOfChaos-Android.apk)
+[![Descargar APK Android ARM64](https://img.shields.io/badge/Android-64--bit-3DDC84?style=for-the-badge)](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.50/PowerOfChaos-Android.apk) [![Descargar APK Android ARMv7](https://img.shields.io/badge/Android-32--bit-3DDC84?style=for-the-badge)](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.50/PowerOfChaos-Android-ARMv7.apk)
 
-**Descarga directa · Windows · Preliminar v0.1.0-alpha.40 · Sin ZIP**
+**Descarga directa · Windows · Preliminar v0.1.0-alpha.50 · Sin ZIP**
 
 **Tus juegos de Power of Chaos reunidos en un launcher moderno para Windows.**
+
+**Novedades de alpha.50.** Android tiene un menú táctil renovado y una compilación ARM de 32 bits. El launcher de Windows ofrece ambas descargas de Android. [Notas de la versión](RELEASE_NOTES.md)
 
 ## Contenido
 
 - [Ventajas](#ventajas)
 - [Ajustes del launcher](#ajustes-del-launcher)
+- [Controles táctiles en Android](#controles-táctiles-en-android)
 - [Tus ISO → PC o APK para Android](#tus-iso--pc-o-apk-para-android)
 - [Capturas del launcher](#capturas-del-launcher)
 - [¿Qué es este remake?](#qué-es-este-remake)
@@ -25,6 +28,7 @@
 - [Cómo funciona](#cómo-funciona)
 - [Compatibilidad y límites actuales](#compatibilidad-y-límites-actuales)
 - [Idiomas y voces](#idiomas-y-voces)
+- [Mods](#mods)
 - [Ejecutar desde el código fuente](#ejecutar-desde-el-código-fuente)
 - [Compilaciones automáticas](#compilaciones-automáticas)
 - [Estado del proyecto y avisos](#estado-del-proyecto-y-avisos)
@@ -66,13 +70,26 @@ se abre maximizado desde el principio y puedes redimensionar la ventana o usar
 
 Actívalo con conexión para preparar el paquete local. La primera descarga es de aproximadamente **110 MB**; después, los textos funcionan sin conexión. Abrir el launcher no inicia descargas. Si la preparación falla, siguen disponibles los textos importados. Puedes desactivar la opción cuando quieras para recuperarlos.
 
+## Controles táctiles en Android
+
+Abre el engranaje del launcher de Android y busca **Control táctil**. La aplicación guarda el modo que elijas.
+
+- **Mantener (gestos directos).** Toca tu carta una vez para verla. Tócala de nuevo para ejecutar su acción principal disponible, como invocar un monstruo. Para colocar una carta boca abajo, mantenla pulsada cuando esté disponible la acción **Colocar**.
+- **Menú.** Toca una carta propia para abrir sus acciones disponibles, aunque solo tenga una. Por ejemplo, toca un monstruo en tu mano y elige **Invocar** o **Colocar**. Toca fuera para cerrar el panel. Si solo tienes un atacante legal en la fase de batalla, toca ese monstruo para seleccionarlo directamente.
+
+En ambos modos, toca las fichas para elegir fase. Cuando el juego pida un objetivo o un sacrificio, toca la carta que quieras elegir. Puedes desplazarte por la colección y el editor de mazos, y arrastrar cartas en el editor.
+
+El panel al primer toque forma parte de los controles actualizados. En [alpha.49](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/tag/v0.1.0-alpha.49), un toque en modo Menú todavía puede comportarse igual que en Mantener durante el duelo.
+
+**Nos gustaría leer tus sugerencias sobre el modo Menú.** Todavía estamos puliendo el tamaño y la posición del panel y la forma de elegir las acciones. Si algún gesto te resulta incómodo o cuesta llegar a una acción, cuéntanos en qué juego, dispositivo y versión te pasó, qué tocaste y qué esperabas que ocurriera. [Comparte tu sugerencia en GitHub](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/issues)
+
 ## Tus ISO → PC o APK para Android
 
 Selecciona los ISO o las carpetas instaladas de tus juegos y elige:
 
-- **Extraer para PC** para preparar los juegos en Windows.
-- **Crear .pck** para preparar un **paquete privado de recursos `.pck`** generado desde tus juegos, que queda con su informe de validación en **`PoC Data/android/pck/`**. También puedes reutilizar los juegos ya preparados.
-- **Descargar APK** para bajar de GitHub el APK público Android de esta versión.
+- **Compilar** aparece al seleccionar una ISO o carpeta y prepara los juegos para Windows.
+- **Android → Crear .pck** prepara un **paquete privado de recursos `.pck`** generado desde tus juegos, que queda con su informe de validación en **`PoC Data/android/pck/`**. También puedes reutilizar los juegos ya preparados.
+- **Android** ofrece la descarga del APK de esta versión y permite elegir entre 64 y 32 bits cuando ambos están disponibles.
 
 **Android se prepara desde el launcher.** El APK público lo compila y firma GitHub Actions; el launcher genera el paquete de recursos en tu equipo. El flujo normal no requiere cuentas, SDK Android, JDK, configurar una firma ni acceder a la clave del autor. Instala el APK, ábrelo y selecciona tu `.pck` una vez. Las actualizaciones compatibles posteriores conservan esos recursos y tus partidas. [Preparar tus archivos Android](#crear-tu-apk-android).
 
@@ -84,9 +101,9 @@ Tus ISO y recursos convertidos permanecen en tu equipo; la descarga no incluye d
 
 ![Launcher en inglés con Yugi, Kaiba y Joey listos para jugar](docs/images/launcher-library-en.png)
 
-**Importa tus recursos y elige extraer para PC o crear un APK Android**
+**Selecciona las ISO o carpetas de tus juegos**
 
-![Pantalla de importación en inglés con selección de ISO y carpeta y botones Extract for PC, Create .pck resources y Download APK](docs/images/launcher-import-en.png)
+![Pantalla de importación en inglés con selección de ISO y carpeta](docs/images/launcher-import-en.png)
 
 Las capturas muestran el launcher Windows. Los logos aparecen después de importar tus propias copias compatibles.
 
@@ -112,10 +129,10 @@ Tú aportas una copia compatible del juego que quieras usar. El launcher lee sus
 
 ## Empezar en Windows
 
-1. [Descarga **`PowerOfChaos.exe`** directamente](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.40/PowerOfChaos.exe). También hay compilaciones de desarrollo en [Actions](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/actions/workflows/build-windows.yml).
+1. [Descarga **`PowerOfChaos.exe`** directamente](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/releases/download/v0.1.0-alpha.50/PowerOfChaos.exe). También hay compilaciones de desarrollo en [Actions](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake/actions/workflows/build-windows.yml).
 2. Pon el EXE en una carpeta donde quieras guardar el launcher y tus partidas, y ábrelo.
 3. En **SUBE TUS RECURSOS**, pasa el cursor por el juego que quieras añadir y elige **ISO** o **Carpeta**.
-4. Selecciona una imagen de disco o carpeta instalada compatible, pulsa **Extraer para PC** y espera a que termine.
+4. Selecciona una imagen de disco o carpeta instalada compatible, pulsa **Compilar** y espera a que termine.
 5. Haz clic en el logo del juego preparado para jugar. Puedes añadir los otros después.
 
 La descarga es un único EXE, sin asistente de instalación. La primera importación prepara las herramientas incluidas en `PoC Data/tools/`; abrir el menú no espera esa extracción. Los archivos de Actions pueden venir en ZIP; los de Releases permiten descargar directamente el EXE.
@@ -181,13 +198,21 @@ El selector controla el launcher y los textos disponibles del juego. La disponib
 
 Los doblajes se detectan desde `Voice.dat`. Al cambiar de idioma se usa el doblaje correspondiente si está importado; de lo contrario, se conserva el principal. El selector no descarga voces.
 
-Para añadir el doblaje de otra copia compatible del mismo juego, pulsa **Voces +** en la pantalla de importación, elige el juego y selecciona el `Voice.dat` de esa copia; después pulsa **Extraer para PC**. Las herramientas de código fuente hacen lo mismo:
+Abre **Importar más recursos**, elige el juego y selecciona su `Voice.dat` con **Importar voces**. Si ya seleccionaste una ISO o carpeta, pulsa **Compilar** para importarlas juntas. Si el juego ya está preparado, las voces se importan al elegir el archivo. Las herramientas de código fuente hacen lo mismo:
 
 ```powershell
 python -m pocx.import_games --base "datos-existentes" --voice "joey=C:\Mi copia de Joey\Voice.dat" --out "datos-nuevos"
 ```
 
 Usa una carpeta de salida nueva para importaciones manuales. El launcher gestiona sus propias actualizaciones. Dos doblajes distintos del mismo juego e idioma se rechazan como conflicto.
+
+El mismo menú importa mazos `.ydc` a la biblioteca compartida y repeticiones `.ydr` al juego detectado o elegido. También restaura `Common/system.dat` del original o `system.json` del remake, con las cartas desbloqueadas y el progreso. El launcher pide confirmación antes de reemplazar un archivo y guarda una copia de la partida activa antes de sustituirla.
+
+## Mods
+
+Abre **Mods** en el launcher para instalar un mod (`.zip`), activarlo, cambiar su orden de carga o quitarlo. Un mod puede añadir cartas con su ilustración, cambiar el contenido de los mazos de la CPU e incluir efectos de carta con scripts. Los mods viven en `PoC Data/mods/` y nunca modifican tus datos convertidos del juego, así que quitar un mod devuelve el juego a su estado original. Los mods con scripts ejecutan código junto con el juego: instálalos solo de autores en los que confíes.
+
+Para autores: consulta [docs/MODDING.md](docs/MODDING.md) (formato del mod, esquema de cartas, parches de mazo y hooks de scripts).
 
 ## Ejecutar desde el código fuente
 
@@ -225,19 +250,19 @@ Este es un proyecto independiente y no oficial, sin afiliación ni respaldo de l
 
 El tema musical del launcher, sus tres fondos externos de duelo y el icono propio pertenecen a este proyecto. Los marcos de juegos pendientes incluyen contornos vectoriales derivados de los logos originales; sus imágenes se cargan únicamente tras importar la copia del usuario.
 
-El código incluye trabajo derivado de ingeniería inversa. Su procedencia y la licencia general siguen en revisión; no se ha asignado una licencia global al repositorio. Publicar estas fuentes no otorga derechos para redistribuir los recursos originales.
+Las herramientas propias de compilación y publicación que se enumeran en [NOTICE](NOTICE) se ofrecen bajo la [licencia Apache 2.0](LICENSES/Apache-2.0.txt). Al redistribuirlas, conserva la licencia y los avisos de atribución aplicables. El alcance se limita a esos archivos. La implementación del juego incluye trabajo derivado de ingeniería inversa y su procedencia y licencia siguen en revisión. Los derechos sobre los juegos originales, sus recursos y sus marcas corresponden a sus respectivos titulares.
 
 Cada componente de terceros conserva su licencia. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y **Licencias** en el launcher, incluidas las fuentes correspondientes de 7-Zip.
 
 ## Crear tu APK Android
 
 1. Selecciona tus ISO/carpetas o reutiliza la biblioteca preparada para PC.
-2. Pulsa **Crear .pck**. Cuando hace falta, el launcher descarga el empaquetador Godot, verifica su SHA-256 y prepara tus recursos privados en tu equipo. Después abre **`PoC Data/android/pck/`**, donde quedan el **`.pck`** y el informe JSON.
-3. Pulsa **Descargar APK** para bajar de GitHub el APK público de esta versión. Copia el APK y el PCK a tu Android.
+2. Abre **Android → Crear .pck**. Cuando hace falta, el launcher descarga el empaquetador Godot, verifica su SHA-256 y prepara tus recursos privados en tu equipo. Después abre **`PoC Data/android/pck/`**, donde quedan el **`.pck`** y el informe JSON.
+3. En **Android**, elige **Descargar APK · ARM64 (64-bit)** o **Descargar APK · ARMv7 (32-bit)** según la arquitectura de tu Android. En versiones con un solo APK verás **Descargar APK**. Copia el APK elegido y el mismo `.pck` a tu dispositivo.
 4. Instala el APK. Al abrirlo por primera vez, pulsa **Seleccionar paquete .pck** y elige ese archivo. Basta con importarlo una vez; la aplicación guarda su propia copia junto a tus partidas.
 5. **Para añadir otro juego más tarde** (por ejemplo Kaiba después de Yugi): añádelo en el launcher de PC y pulsa otra vez **Crear .pck**; el paquete nuevo incluye todos los juegos preparados. Cópialo al dispositivo y, en el launcher de Android, abre **Configuración → Partida → Importar .pck…**, elígelo y vuelve a abrir la aplicación. Tus partidas y ajustes se conservan.
 
-El flujo normal no requiere cuentas, SDK, JDK, Android Studio ni una firma personal. El APK es la misma aplicación pública, con firma estable, para todos los jugadores. El PCK privado contiene los recursos de tus juegos y no se sube a ningún servicio. La descarga pública no contiene recursos originales ni la clave privada del autor. La primera preparación necesita conexión y espacio libre; las herramientas descargadas se reutilizan.
+El flujo normal no requiere cuentas, SDK, JDK, Android Studio ni una firma personal. Los APK públicos comparten una firma estable. El PCK privado contiene los recursos de tus juegos y no se sube a ningún servicio. La descarga pública no contiene recursos originales ni la clave privada del autor. La primera preparación necesita conexión y espacio libre; las herramientas descargadas se reutilizan.
 
 Android conserva las mismas opciones de imagen y juego que PC, incluidas las traducciones opcionales de nombres y descripciones de las 771 cartas. Los controles táctiles permiten scroll, arrastre y selección nativa de uno o dos monstruos para sacrificios.
 

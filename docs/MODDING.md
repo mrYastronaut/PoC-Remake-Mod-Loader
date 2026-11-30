@@ -8,7 +8,7 @@ PoC Data/mods/
   enabled.json            ["base-pack", "yugis-gods"]   (load order; later wins)
   yugis-gods/
     mod.json
-    assets/               mirrors PoC Data/resources/  (e.g. assets/yugi/card/slifer.png)
+    assets/               mirrors PoC Data/resources/  (e.g. assets/yugi/card/my_card.png)
 ```
 
 ## mod.json
@@ -21,7 +21,7 @@ PoC Data/mods/
 | `games` | no | Subset of `yugi`, `kaiba`, `joey`. Default: all. Files under another game's folder are rejected |
 | `engine` | no | `faithful` (default). `ocg` is reserved and skipped for now |
 | `requires` | no | Mod ids that must be enabled **earlier** in `enabled.json` |
-| `scripts` | no | Up to 8 GDScript files, `scripts/<name>.gd` (subfolders allowed). See *Scripts* below. They only load when the player turns on **Allow mods that run code** |
+| `scripts` | no | Up to 8 GDScript files, `scripts/<name>.gd` (subfolders allowed). See *Scripts* below. Scripts load whenever the mod is enabled. |
 | `author`, `description` | no | |
 
 ## Rules the loader enforces
@@ -100,13 +100,15 @@ and are dropped when one is imported.
 ## Tooling
 
 ```
-python -m pocx.mods validate path/to/yugis-gods     # run from tools/ or with PYTHONPATH=tools
+python -m pocx.mods validate path/to/my-mod        # run from tools/ or with PYTHONPATH=tools
 python -m pocx.mods inspect "PoC Data/resources" game/duel   # table capacity, free ids, image sizes
-godot --headless --path game --script res://tests/mod_registry_test.gd -- --storage=<empty dir> --data=<empty dir>
-godot --headless --path game --script res://tests/mod_cards_test.gd    -- --storage=<empty dir> --data=<empty dir>
-godot --headless --path game --script res://tests/mod_manager_test.gd  -- --storage=<empty dir> --data=<empty dir>
-godot --headless --path game --script res://tests/mods_dialog_test.gd  -- --storage=<empty dir> --data=<empty dir>
+PYTHONPATH=tools python -m unittest tools/tests/test_mods.py
+godot --headless --path game --script res://tests/<name>.gd -- --storage=<empty dir> --data=<empty dir>
 ```
+
+where `<name>` is `mod_registry_test`, `mod_cards_test`, `mod_manager_test`, `mod_save_test`,
+`mod_decks_test`, `mod_rewards_test`, `mod_events_test`, `mod_rules_test` or `mods_dialog_test`. After adding new `.gd` files run
+`godot --headless --path game --import` once so Godot registers the new classes.
 
 ## Not implemented yet
 
@@ -119,7 +121,7 @@ A card asks for an effect with `"effect": "<key>"` in `cards.json` (`a-z 0-9 _`)
 is a **GDScript file inside the mod**, listed in `mod.json`:
 
 ```json
-"scripts": ["scripts/slifer.gd"]
+"scripts": ["scripts/my_card.gd"]
 ```
 
 The repo has no card-specific code: `game/core/mod_script.gd` (`ModScript`) is the base class and
@@ -149,10 +151,30 @@ and the engine then runs the original code):
 | `on_end_phase()` | first tick of an End Phase; queue work with tag `"end_phase"` and the phase waits for it |
 | `can_summon_from_hand(p, idx)`, `cpu_can_summon(idx)` | summon availability for your cards |
 | `human_summon(mode, alternate)`, `cpu_summon(...)` | the summon flows for your cards |
+| `monster_effect_actions(p, z, index, mask)` | add field actions; bit 8 exposes Activate |
+| `monster_effect_choices(p, z, index)` | optional labels for a two- or three-effect picker |
+| `monster_effect_choice_prompt(p, z, index)` | prompt shown above those choices |
+| `monster_effect_choice_enabled(p, z, index, choice)` | gray and disable a choice when it cannot be used |
+| `activate_monster_effect_choice(p, z, index, choice)` | handle the selected zero-based choice |
+| `activate_monster_effect(p, z, index, action)` | handle a field action when no choice picker is used |
+| `hand_effect_actions(p, hand, index, mask)` | add actions to a card in the hand |
+| `blocks_responses(index)` | return true to skip the summon reaction windows (negation and answers) while this card is summoned |
+
+For example, a card with two selectable effects can return ["Boost", "Destroy!"] from
+monster_effect_choices(). The game opens its native option popup and calls
+activate_monster_effect_choice() with 0 or 1. One available choice is dispatched directly; a
+disabled single choice is shown with a Back option. Use monster_effect_choice_enabled() to leave
+an unavailable effect visible but gray. Return an empty array to keep the script's own
+activate_monster_effect() flow. The built-in picker supports two or three choices.
 
 Helpers: `duel.schedule(delay, callable, tag)` (a callable that returns `false` runs again 5 ticks
-later), `duel.has_pending(tag)`, `duel.engine_busy()`, `duel.place_key(p, z)`, `trace(text)`, and
-every engine function on `duel` (`duel.f54e250(p, z, 1)` destroys the monster in a zone,
+later), `duel.has_pending(tag)`, `duel.engine_busy()`, `duel.place_key(p, z)`,
+`duel.ask_literal(text)` / `duel.ask_ok(text)` / `duel.ask_amount(text, max, initial, step)` /
+`duel.ask_choices(prompt, choices)` (the game's own dialogs with the mod's text),
+`duel.issue((p << 15) | 0x43, amount, 1, 0)` (pay Life Points with the game's LP animation),
+`duel.ask_field_target([{"p": owner, "z": zone}, ...])` (direct field clicks; read
+`duel.field_target_answered` and `duel.field_target_answer`), `trace(text)`, and every engine
+function on `duel` (`duel.f54e250(p, z, 1)` destroys the monster in a zone,
 `duel.present("card_effect", {...})` plays the effect glow). Pass `--mod-trace` after `--` on the
 command line to see `trace()` output.
 
@@ -165,23 +187,61 @@ name the revive card. Known ids: `0x3f0` Monster Reborn (both Graveyards), `0x44
 Haunted, `0x487` The Shallow Grave, `0x488` Premature Burial, `0x45c` Spear Cretin, `0x5f0`
 Gilasaurus (own Graveyard).
 
-**Security.** A script can do anything the game can. The Mods screen has **Allow mods that run
-code**, off by default (stored in `mods/settings.json`); with it off, scripts never load and the
-cards of those mods have no effect. Only install script mods from authors you trust.
+**Security.** A script can do anything the game can. Scripts run automatically for enabled mods
+that include them. Only install script mods from authors you trust.
 `python -m pocx.mods validate <folder>` checks the manifest, that the script files exist, and
 warns that the mod runs code.
 
-The example mod is `docs/examples/slifer-sky-dragon/` (also released as `slifer-sky-dragon.zip`):
-1000 ATK/DEF per card in hand, a 3-Tribute Normal Summon (human and CPU), -2000 ATK on monsters
-the opponent summons in Attack Position (destroyed at 0), and a Special Summoned Slifer returns
-to the Graveyard in the End Phase (a face-down one only once it is flipped up). Pair it with
-`"limit": 1`. Use `type_id` 24 (the engine's "?" type, base 4000/4000, level 10) and `level` 10.
-Not implemented for it: the "cannot be negated / no activation" rules.
+A card of `type_id` 24 (the engine's "?" type: base 4000/4000, level 10) needs a script for its
+summon, because the original hand-summon check rejects every type above 20. The loader ships no
+card content: `docs/examples/dummy-card-mod/` is a minimal data-only mod, and scripted cards such
+as the Egyptian God Cards are distributed as separate mods.
 
-Test scenarios (`game/scenarios/`, run with `godot --path game -- --scenario=<name> --mod-trace`,
-with the mod installed and code allowed): `slifer_player`, `slifer_cpu`, `slifer_battle`,
-`slifer_foe_summon`, `slifer_reborn` (Dark Hole, Monster Reborn, end the turn) and
-`revive_ids_check` (identifies the revive card ids).
+Debug scenarios (`--scenario=<name>`) are read from `game/scenarios/<name>.json`; the folder is not
+part of the repository, so mod authors keep their scenarios next to their mod.
+
+## Events and actions (no engine changes needed)
+
+Most new cards should not need a new hook. Every action in a duel runs as a numbered engine
+command, and each one is announced to the scripts twice: before it runs and after it finished.
+
+```gdscript
+extends ModScript
+
+func _init() -> void:
+	effects = ["my_effect"]
+
+# Gain 500 LP at the start of each of your turns while this card is on the field.
+func on_event(name: String, event: Dictionary, after: bool) -> void:
+	if name != "turn_start" or not after:
+		return
+	for entry in each_monster():          # [[player, zone, table_index], ...]
+		if is_mine(entry[2]) and entry[0] == event["p"] and is_face_up(entry[0], entry[1]):
+			glow(entry[0], entry[1])
+			gain_lp(entry[0], 500)
+```
+
+Named events (`ModEvents`): `turn_start`, `turn_end`, `draw` (`count`), `summon` (`zone`,
+`card_id`), `lp_loss` and `lp_gain` (`amount`), `position_change`, `flip`, `effect_animation`,
+`hand_monster`, `hand_spell_trap`. Every other engine command is announced as `op_<hex>` (for
+example `op_79`), so a script can listen to any command; `event` always carries the raw registers
+`op`, `p`, `a`, `b`, `c`.
+
+Actions available on `ModScript` (they wrap the engine so scripts do not touch raw memory):
+`lp(p)`, `hand_count(p)`, `monster_index(p, z)`, `is_face_up(p, z)`, `is_defense(p, z)`,
+`atk_of(p, z)`, `each_monster()`, `pay_lp(p, amount)`, `gain_lp(p, amount)`,
+`destroy_monster(p, z)`, `glow(p, z)`, plus the scheduling, dialog and targeting helpers listed
+above. Add a new hook to `ModDuel` only for a mechanic that no command or action covers.
+
+**Rules.** Besides events, the engine can ask scripts questions. These `ModScript` methods are
+called for every monster on the field and for every loaded script, so a card can restrict other
+cards too. Return `false` to forbid, or `null` for "no opinion"; any `false` wins.
+
+| rule | asked when |
+|---|---|
+| `rule_can_attack(p, z, index)` | the engine decides whether a monster may attack |
+| `rule_can_change_position(p, z, index)` | a monster may change battle position |
+| `rule_can_be_tribute(p, z, index)` | a monster may be chosen as a Tribute |
 
 ## Deck patches
 
@@ -203,7 +263,7 @@ A mod can change what the CPU opponent plays without replacing the original deck
   every variant: Yugi `yugi/file/cpu*.json`, Kaiba `kaiba/file/*.json`, Joey `joey/file/cpu_*.json`
   and `joey/file/ful_*.json`.
 - `remove` / `add`: per zone (`main`, `side`, `fusion`). A card is an internal id (number), the key
-  of a card from the same mod (`"obelisk"`), or `"mod:key"`. The first copy of each listed card is
+  of a card from the same mod (`"my_card"`), or `"mod:key"`. The first copy of each listed card is
   removed, then the new cards are appended.
 - Patches run in mod load order. A patch that would leave a zone out of range (main 40-80, side
   and fusion 0-15) or names an unknown card is ignored whole, with a warning in the log.

@@ -42,6 +42,14 @@ const COPY := {
 		"Collega Google Drive o sincronizza i salvataggi.",
 		"Google Drive の連携やセーブデータの同期を行います。",
 	],
+	"mods": [
+		"Instalar, activar y ordenar mods.",
+		"Install, enable and order mods.",
+		"Mods installieren, aktivieren und sortieren.",
+		"Installer, activer et ordonner des mods.",
+		"Installa, attiva e ordina i mod.",
+		"MODのインストール、有効化、並べ替えを行います。",
+	],
 	"exit": [
 		"Cerrar el juego.",
 		"Close the game.",

@@ -1,9 +1,8 @@
 extends Node
 ## Sincroniza saves/system.json entre PC y Android a traves de Google Drive.
-## Vinculacion por navegador (cliente "App de escritorio": pagina normal de Google, PKCE y
-## respuesta a un puerto local 127.0.0.1, sin codigo ni canal de YouTube). Si la version no
-## trae ese cliente, flujo OAuth para dispositivos (codigo en google.com/device) como el
-## GDriveBackupManager de SmartTube. Permiso drive.file (solo ve lo que crea el juego) y la
+## Vinculacion por navegador en escritorio (PKCE y respuesta a un puerto local 127.0.0.1).
+## Android y las versiones sin cliente de escritorio usan un codigo en google.com/device.
+## Permiso drive.file (solo ve lo que crea el juego) y la
 ## API REST v3 sin SDK. A diferencia de SmartTube no sobrescribe a ciegas: compara los MD5
 ## local y remoto con los del ultimo acuerdo y, si cambiaron ambos, pregunta al jugador.
 
@@ -48,6 +47,7 @@ var _remote_body := PackedByteArray()
 var _busy := false
 var _queued := false
 var _queued_download := false
+var _entry_sync_complete := false
 var _notice := ""
 var _link_serial := 0
 var _upload_timer := Timer.new()
@@ -75,6 +75,7 @@ func _ready() -> void:
 ## Relee token y estado del ultimo acuerdo (tambien tras cambiar Paths en pruebas).
 func reload() -> void:
 	_sync = {}
+	_entry_sync_complete = false
 	var config := ConfigFile.new()
 	if config.load(_state_path()) == OK:
 		for key in ["folder_id", "file_id", "local_md5", "remote_md5"]:
@@ -95,11 +96,16 @@ func reload() -> void:
 ## Los secretos no estan en las fuentes publicas: GitHub Actions los anade al compilar
 ## (GOOGLE_OAUTH_CLIENT_SECRET y GOOGLE_OAUTH_DESKTOP_CLIENT_SECRET). En local, PoC Data/cloud.cfg.
 func available() -> bool:
-	return (_desktop_available() or (_client_id != "" and _client_secret != "")) and not Paths.storage_error
+	if Paths.storage_error:
+		return false
+	if linked():
+		var credentials := _token_credentials()
+		return credentials[0] != "" and credentials[1] != ""
+	return _use_browser_link() or (_client_id != "" and _client_secret != "")
 
 
-func _desktop_available() -> bool:
-	return _desktop_id != "" and _desktop_secret != ""
+func _use_browser_link() -> bool:
+	return not Paths.android_platform() and _desktop_id != "" and _desktop_secret != ""
 
 
 ## [id, secreto] del cliente que emitio el token guardado.
@@ -109,6 +115,10 @@ func _token_credentials() -> Array:
 
 func linked() -> bool:
 	return _refresh_token != ""
+
+
+func blocks_game_entry() -> bool:
+	return _busy or state == "linking" or (linked() and (state != "idle" or not _entry_sync_complete))
 
 
 func _notification(what: int) -> void:
@@ -126,13 +136,13 @@ func _on_saved() -> void:
 # --- vinculacion ---------------------------------------------------------------------------
 
 func link() -> void:
-	if not available() or state == "linking":
+	if linked() or not available() or state == "linking":
 		return
 	_link_serial += 1
 	var serial := _link_serial
 	user_code = ""
 	verification_url = ""
-	browser_mode = _desktop_available()
+	browser_mode = _use_browser_link()
 	_set_state("linking")
 	if browser_mode:
 		await _link_browser(serial)
@@ -172,6 +182,7 @@ func link() -> void:
 						return
 					_sync = {}
 					user_code = ""
+					verification_url = ""
 					_set_state("idle")
 					sync_now(true)
 					return
@@ -182,7 +193,6 @@ func link() -> void:
 
 
 ## Navegador del sistema con la pagina de Google; la respuesta llega a 127.0.0.1:<puerto>.
-## En Android la app queda en segundo plano: la conexion espera en el puerto hasta volver.
 func _link_browser(serial: int) -> void:
 	var server := TCPServer.new()
 	if server.listen(0, "127.0.0.1") != OK:
@@ -313,6 +323,7 @@ func _forget_session() -> void:
 	_refresh_token = ""
 	_access_token = ""
 	_sync = {}
+	_entry_sync_complete = false
 	conflict = {}
 	DirAccess.remove_absolute(_token_path())
 	DirAccess.remove_absolute(_state_path())
@@ -325,6 +336,8 @@ func _forget_session() -> void:
 func sync_now(allow_download := true) -> void:
 	if not linked() or not available() or state in ["linking", "conflict"]:
 		return
+	if allow_download:
+		_entry_sync_complete = false
 	if _busy:
 		_queued = true
 		_queued_download = _queued_download or allow_download
@@ -334,21 +347,31 @@ func sync_now(allow_download := true) -> void:
 	_notice = ""
 	_set_state("syncing")
 	var error := await _sync_once(allow_download)
+	_finish_sync(error, allow_download)
+
+
+func _finish_sync(error: String, entry_checked: bool) -> void:
 	_busy = false
+	var rerun := _queued
+	var download := _queued_download
+	_queued = false
+	_queued_download = false
 	if not linked():
 		return # la sesion se revoco durante la sincronizacion
-	if state == "syncing":
+	if state != "syncing":
+		return # el conflicto se resuelve en el selector
+	if entry_checked and error == "" and not download:
+		_entry_sync_complete = true
+	if rerun:
+		sync_now(download or (entry_checked and not _entry_sync_complete))
+	else:
 		_set_state("error" if error != "" else "idle", error if error != "" else _notice)
-	if _queued:
-		_queued = false
-		var download := _queued_download
-		_queued_download = false
-		sync_now(download)
 
 
 func _sync_once(allow_download: bool) -> String:
 	if SaveData.data.is_empty() or SaveData.persistence_error != "":
-		return "" # sin partida cargada no hay nada que comparar
+		return ("No se pudo cargar la partida local. / Could not load the local save."
+				if allow_download else "")
 	if not await _ensure_token():
 		return detail
 	var lookup := await _find_remote()
@@ -413,6 +436,7 @@ func resolve_conflict(keep: String) -> void:
 	if state != "conflict" or _busy:
 		return
 	_busy = true
+	_notice = ""
 	_set_state("syncing")
 	var error := ""
 	if not await _ensure_token():
@@ -423,9 +447,7 @@ func resolve_conflict(keep: String) -> void:
 		error = await _upload()
 	conflict = {}
 	_remote_body = PackedByteArray()
-	_busy = false
-	if linked():
-		_set_state("error" if error != "" else "idle", error)
+	_finish_sync(error, true)
 
 
 ## Nombre visible en el aviso de conflicto del otro dispositivo.
@@ -518,6 +540,10 @@ func _upload() -> String:
 	var content := FileAccess.get_file_as_bytes(SaveData.path())
 	if content.is_empty():
 		return "No se pudo leer la partida local. / Could not read the local save."
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_MD5)
+	digest.update(content)
+	var uploaded_md5 := digest.finish().hex_encode()
 	var properties := {"device": device_name(), "platform": OS.get_name()}
 	var response: Dictionary
 	if _sync.get("file_id", "") != "":
@@ -537,7 +563,8 @@ func _upload() -> String:
 		return _error_text(response, meta)
 	_sync["file_id"] = str(meta.id)
 	_remote = meta
-	_record(FileAccess.get_md5(SaveData.path()), str(meta.md5Checksum))
+	# Otro guardado puede reemplazar el archivo mientras Drive recibe estos bytes.
+	_record(uploaded_md5, str(meta.md5Checksum))
 	return ""
 
 

@@ -118,6 +118,9 @@ static func parse_card(raw: Variant, mod_games: Array) -> Dictionary:
 	var effect := str(r.get("effect", ""))
 	if effect != "" and _effect_regex.search(effect) == null:
 		errors.append("effect debe ser una clave a-z, 0-9 y _ (la implementa un script del mod)")
+	var engine_code := 0
+	if r.has("engine_code"):
+		engine_code = _int_in(r, "engine_code", 1, 4294967295, errors)
 	var revive_by: Array = []
 	if r.has("revive_by"):
 		if not r["revive_by"] is Array:
@@ -142,6 +145,8 @@ static func parse_card(raw: Variant, mod_games: Array) -> Dictionary:
 		card["monster_kind"] = kind
 	if effect != "":
 		card["effect"] = effect
+	if engine_code > 0:
+		card["engine_code"] = engine_code
 	if not revive_by.is_empty():
 		card["revive_by"] = revive_by
 	if limit > 0:

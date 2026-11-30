@@ -113,13 +113,28 @@ func resolve(value: Variant) -> int:
 	if text.is_valid_int():
 		return text.to_int()
 	var lower := text.to_lower()
-	for card: Dictionary in _card_list():
-		var names: Dictionary = card.get("names", {})
-		for lang in ["eng", "spa"]:
-			if String(names.get(lang, "")).to_lower() == lower:
-				return int(card["internal_id"])
+	var cards := _card_list()
+	# The original database contains unused, artless Egyptian God placeholders with the same
+	# names as the mod cards. Prefer active mod records so named scenarios get the real cards.
+	for i in range(cards.size() - 1, -1, -1):
+		var card: Dictionary = cards[i]
+		if not card.has("mod"):
+			continue
+		if _name_matches(card, lower):
+			return int(card["internal_id"])
+	for card: Dictionary in cards:
+		if _name_matches(card, lower):
+			return int(card["internal_id"])
 	errors.append("carta desconocida: %s" % text)
 	return -1
+
+
+static func _name_matches(card: Dictionary, lower: String) -> bool:
+	var names: Dictionary = card.get("names", {})
+	for lang in ["eng", "spa"]:
+		if String(names.get(lang, "")).to_lower() == lower:
+			return true
+	return false
 
 
 static var _cards_cache: Array = []
