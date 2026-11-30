@@ -4,17 +4,19 @@
 
 For installation and updates, see the [Android update guide](docs/ANDROID_UPDATES.md#in-app-update).
 
-## Mod Loader 5.0 (based on original v0.1.0-alpha.51)
+## v0.1.0-alpha.53
 
-This fork adds a mod loader to the [Yu-Gi-Oh! Power of Chaos Remake](https://github.com/Johanfer12/Yu-Gi-Oh-Power-of-Chaos-Remake) by Johanfer12. Everything in the entries below this one is the original project's release history.
+- **Google Drive: continue a duel on another device.** With Drive linked, the duel in progress (including a tournament match) and your saved replays now sync between PC and Android. Open the game selector on the other device and choose **Continue**. A duel that ends or is discarded on one device disappears from the other. The [privacy policy](docs/PRIVACY.md) lists the new files.
+- **Android rituals.** Tapping your monsters now offers them as ritual tributes. In Yugi and Joey the tribute window covers your monster row, and taps there used to grab the window instead of selecting the card.
+- **Kaiba.** The growing star in the Blue-Eyes summon portrait is centered like the original.
+- **Yugi and Kaiba.** Cards dealt or moved start their flight from the original first position.
 
-- **Mods screen.** Open **Mods** in the launcher to install a mod from a `.zip`, enable or disable it, change the load order or remove it. Mods live in `PoC Data/mods/` and never change your converted game data.
-- **Custom cards.** Mods add monsters, spells and traps with art through `cards.json`. Each card keeps a stable id, so decks, saves and replays survive a reinstall. Cards support `limit`, `reward_weight` and `revive_by`.
-- **CPU deck patches.** Mods can change the computer opponents' decks with `deck_patches.json`.
-- **Scripted card effects.** Scripts can use hooks, duel events (turn start and end, draws, summons, Life Point changes, flips, position changes), actions (pay or gain Life Points, destroy a monster, glow, dialogs and targeting) and rules (cannot attack, cannot change position, cannot be used as a Tribute). A script can also stop a summon from being answered.
-- **Tests and docs.** Headless test suites for the loader, `python -m pocx.mods validate`, an example mod and the [modding guide](docs/MODDING.md).
-- **Not included.** The loader ships no mod content. Not played through in the real game yet; Android is untested.
-- Thanks to [Johanfer12](https://github.com/Johanfer12) and the original project's contributors, whose work this builds on.
+## v0.1.0-alpha.52
+
+- **Google Drive on Android.** Linking a new account opens Google's permission screen through Google Play Services and returns straight to the game, without entering a code at `google.com/device`.
+- **Joey.** An Exodia victory in a normal duel plays the full Exodia scene again before the result, instead of jumping to the result screen.
+- **Yugi and Kaiba.** The deck shuffle plays its four sounds at the original times, starts from the top of the deck, and keeps the cards aligned with the frame.
+- **Android launcher.** The Joey LAN lobby uses the language selected in the launcher. On Android, the launcher offers English and Spanish and switches an older preference for another language to English.
 
 ## v0.1.0-alpha.51
 

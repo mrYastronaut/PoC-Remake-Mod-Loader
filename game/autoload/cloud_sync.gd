@@ -1,13 +1,16 @@
 extends Node
 ## Sincroniza saves/system.json entre PC y Android a traves de Google Drive.
 ## Vinculacion por navegador en escritorio (PKCE y respuesta a un puerto local 127.0.0.1).
-## Android y las versiones sin cliente de escritorio usan un codigo en google.com/device.
+## Android usa Google Play Services. El codigo de dispositivo se conserva para sesiones antiguas
+## y como respaldo en escritorio cuando falta su cliente OAuth.
 ## Permiso drive.file (solo ve lo que crea el juego) y la
 ## API REST v3 sin SDK. A diferencia de SmartTube no sobrescribe a ciegas: compara los MD5
 ## local y remoto con los del ultimo acuerdo y, si cambiaron ambos, pregunta al jugador.
 
 signal changed
 signal save_replaced
+## El duelo en curso o una repetición cambiaron en disco por una descarga o un borrado de Drive.
+signal files_replaced
 
 const SCOPE := "https://www.googleapis.com/auth/drive.file"
 const DEVICE_GRANT := "urn:ietf:params:oauth:grant-type:device_code"
@@ -16,6 +19,8 @@ const FOLDER_MIME := "application/vnd.google-apps.folder"
 const FILE_FIELDS := "id,md5Checksum,modifiedTime,appProperties"
 const PENDING := "Hay cambios en Drive; se aplicarán al volver al selector. / Drive changes will apply back at the game selector."
 const Store = preload("res://core/save_store.gd")
+const CHECKPOINT_KEY := "duel-in-progress.bin"
+const BINARY_MIME := "application/octet-stream"
 
 ## off, linking, idle, syncing, conflict, error
 var state := "off"
@@ -39,12 +44,16 @@ var _desktop_secret := ""
 var _token_client := "tv"
 var browser_mode := false
 var _refresh_token := ""
+var _android_account := "" # ID de permiso de Drive, liga los tokens nuevos a la misma cuenta.
+var _android_auth: Object
+var _android_request := 0
 var _access_token := ""
 var _access_expiry := 0.0
 var _sync := {}
 var _remote := {}
 var _remote_body := PackedByteArray()
 var _busy := false
+var _unlinking := false
 var _queued := false
 var _queued_download := false
 var _entry_sync_complete := false
@@ -54,6 +63,8 @@ var _upload_timer := Timer.new()
 
 
 func _ready() -> void:
+	if OS.has_feature("android") and Engine.has_singleton("DriveAuthorization"):
+		_android_auth = Engine.get_singleton("DriveAuthorization")
 	_client_id = str(ProjectSettings.get_setting("cloud_sync/client_id", ""))
 	_client_secret = str(ProjectSettings.get_setting("cloud_sync/client_secret", ""))
 	_desktop_id = str(ProjectSettings.get_setting("cloud_sync/desktop_client_id", ""))
@@ -80,8 +91,11 @@ func reload() -> void:
 	if config.load(_state_path()) == OK:
 		for key in ["folder_id", "file_id", "local_md5", "remote_md5"]:
 			_sync[key] = str(config.get_value("sync", key, ""))
+		var files: Variant = config.get_value("sync", "files", {})
+		_sync["files"] = files if files is Dictionary else {}
 		last_sync = int(config.get_value("sync", "last_sync", 0))
 	_refresh_token = ""
+	_android_account = ""
 	_access_token = ""
 	_token_client = "tv"
 	var file := FileAccess.open_encrypted_with_pass(_token_path(), FileAccess.READ, _token_key())
@@ -90,6 +104,10 @@ func reload() -> void:
 		if _refresh_token.begins_with("desktop:"):
 			_token_client = "desktop"
 			_refresh_token = _refresh_token.trim_prefix("desktop:")
+		elif _refresh_token.begins_with("android:"):
+			_token_client = "android"
+			_android_account = _refresh_token.trim_prefix("android:")
+			_refresh_token = ""
 	_set_state("idle" if linked() else "off")
 
 
@@ -98,6 +116,8 @@ func reload() -> void:
 func available() -> bool:
 	if Paths.storage_error:
 		return false
+	if _token_client == "android" or (not linked() and uses_android_auth()):
+		return is_instance_valid(_android_auth)
 	if linked():
 		var credentials := _token_credentials()
 		return credentials[0] != "" and credentials[1] != ""
@@ -108,13 +128,17 @@ func _use_browser_link() -> bool:
 	return not Paths.android_platform() and _desktop_id != "" and _desktop_secret != ""
 
 
+func uses_android_auth() -> bool:
+	return OS.has_feature("android") or is_instance_valid(_android_auth)
+
+
 ## [id, secreto] del cliente que emitio el token guardado.
 func _token_credentials() -> Array:
 	return [_desktop_id, _desktop_secret] if _token_client == "desktop" else [_client_id, _client_secret]
 
 
 func linked() -> bool:
-	return _refresh_token != ""
+	return _refresh_token != "" or _android_account != ""
 
 
 func blocks_game_entry() -> bool:
@@ -122,8 +146,9 @@ func blocks_game_entry() -> bool:
 
 
 func _notification(what: int) -> void:
-	# Android puede cerrar la app en segundo plano: no esperar al temporizador.
-	if what == NOTIFICATION_APPLICATION_PAUSED and not _upload_timer.is_stopped():
+	# Android puede cerrar la app en segundo plano: no esperar al temporizador. También sube
+	# el duelo en curso, que se guarda en cada jugada sin pasar por SaveData.
+	if what == NOTIFICATION_APPLICATION_PAUSED and linked() and state != "linking":
 		_upload_timer.stop()
 		sync_now(false)
 
@@ -144,6 +169,9 @@ func link() -> void:
 	verification_url = ""
 	browser_mode = _use_browser_link()
 	_set_state("linking")
+	if uses_android_auth():
+		await _link_android(serial)
+		return
 	if browser_mode:
 		await _link_browser(serial)
 		return
@@ -190,6 +218,66 @@ func link() -> void:
 		return
 	if serial == _link_serial:
 		_set_state("off", "El código caducó. / The code expired.")
+
+
+func _link_android(serial: int) -> void:
+	var result := await _authorize_android(true)
+	if serial != _link_serial:
+		return
+	if result.token == "":
+		_set_state("off", "" if result.error == "cancelled" else _android_error(result.error))
+		return
+	var account := await _drive_account(result.token)
+	if serial != _link_serial:
+		return
+	if account.is_empty():
+		_set_state("off", "No se pudo comprobar la cuenta en Drive. / Could not verify the account in Drive.")
+		return
+	if not _store_token(account, "android"):
+		_set_state("off", "No se pudo guardar la vinculación de Drive. / Could not save the Drive connection.")
+		return
+	_accept_token({"access_token": result.token})
+	_sync = {}
+	_set_state("idle")
+	sync_now(true)
+
+
+func _authorize_android(interactive: bool, rejected_token := "") -> Dictionary:
+	if not is_instance_valid(_android_auth):
+		return {"token": "", "error": "unavailable"}
+	_android_request += 1
+	var request := _android_request
+	var serial := _link_serial
+	var result := {}
+	var receive := func(id: int, token: String, error: String) -> void:
+		if id == request:
+			result.merge({"token": token, "error": error})
+	var signal_result := Signal(_android_auth, &"authorization_result")
+	signal_result.connect(receive)
+	_android_auth.authorize(request, interactive, rejected_token)
+	var deadline := Time.get_ticks_msec() + (125000 if interactive else 35000)
+	while result.is_empty() and serial == _link_serial and Time.get_ticks_msec() < deadline:
+		await get_tree().create_timer(0.1).timeout
+	signal_result.disconnect(receive)
+	if result.is_empty():
+		_android_auth.cancelAuthorization(request)
+	return result if not result.is_empty() else {"token": "", "error": "timeout"}
+
+
+func _drive_account(token: String) -> String:
+	var about := await _request(HTTPClient.METHOD_GET, _api + "/drive/v3/about?fields=user(permissionId)",
+			["Authorization: Bearer " + token], PackedByteArray())
+	if about.code != 200:
+		return ""
+	return str(_json(about).get("user", {}).get("permissionId", ""))
+
+
+func _android_error(error: String) -> String:
+	if error == "consent_required":
+		return "Drive requiere autorización. Desconecta y vuelve a conectar. / Drive requires authorization. Disconnect and reconnect."
+	if error == "timeout":
+		return "Google Play no respondió a tiempo. / Google Play did not respond in time."
+	return "Google Play no pudo autorizar Drive (%s). / Google Play could not authorize Drive." % error
 
 
 ## Navegador del sistema con la pagina de Google; la respuesta llega a 127.0.0.1:<puerto>.
@@ -311,16 +399,26 @@ func cancel_link() -> void:
 
 
 func unlink() -> void:
+	if _unlinking or _busy:
+		return
+	_unlinking = true
 	_link_serial += 1
 	_upload_timer.stop()
+	if _token_client == "android" and linked():
+		_set_state("syncing")
+		if await _ensure_token():
+			_post_form(_oauth + "/revoke", {"token": _access_token})
 	if _refresh_token != "":
 		_post_form(_oauth + "/revoke", {"token": _refresh_token}) # sin esperar: basta con olvidarlo aqui
 	_forget_session()
+	_unlinking = false
 	_set_state("off")
 
 
 func _forget_session() -> void:
 	_refresh_token = ""
+	_android_account = ""
+	_token_client = "tv"
 	_access_token = ""
 	_sync = {}
 	_entry_sync_complete = false
@@ -334,7 +432,7 @@ func _forget_session() -> void:
 ## allow_download: solo desde el selector de juegos, donde reemplazar la partida es seguro.
 ## Tras un guardado en mitad del juego solo se sube; lo remoto espera al selector.
 func sync_now(allow_download := true) -> void:
-	if not linked() or not available() or state in ["linking", "conflict"]:
+	if _unlinking or not linked() or not available() or state in ["linking", "conflict"]:
 		return
 	if allow_download:
 		_entry_sync_complete = false
@@ -378,6 +476,13 @@ func _sync_once(allow_download: bool) -> String:
 	if lookup.has("error"):
 		return lookup.error
 	_remote = lookup.get("file", {})
+	var error := await _sync_save(allow_download)
+	if error != "" or state == "conflict":
+		return error
+	return await _sync_files(allow_download)
+
+
+func _sync_save(allow_download: bool) -> String:
 	var local_md5 := FileAccess.get_md5(SaveData.path()) if FileAccess.file_exists(SaveData.path()) else ""
 	var remote_md5 := str(_remote.get("md5Checksum", ""))
 	match decide(local_md5, remote_md5, _sync.get("local_md5", ""), _sync.get("remote_md5", "")):
@@ -431,6 +536,193 @@ static func decide(local_md5: String, remote_md5: String, last_local: String, la
 	return "download" if remote_changed else "none"
 
 
+## Duelo en curso y repeticiones: archivos sueltos junto a system.json. Igual que la partida,
+## cada uno guarda los MD5 local/remoto del ultimo acuerdo, que distinguen una copia nueva de
+## un borrado (el duelo termina o se descarta en un dispositivo y desaparece en el otro).
+## Si cambiaron en ambos lados gana el mas reciente: no hay nada que mezclar.
+static func decide_file(local_md5: String, remote_md5: String, last_local: String, last_remote: String) -> String:
+	if local_md5 == "" and remote_md5 == "":
+		return "forget"
+	if remote_md5 == "":
+		if last_remote != "" and local_md5 == last_local:
+			return "delete_local"
+		return "upload"
+	if local_md5 == "":
+		if last_local != "" and remote_md5 == last_remote:
+			return "delete_remote"
+		return "download"
+	if local_md5 == remote_md5:
+		return "none"
+	var local_changed := local_md5 != last_local
+	var remote_changed := remote_md5 != last_remote
+	if local_changed and remote_changed:
+		return "newest"
+	if local_changed:
+		return "upload"
+	return "download" if remote_changed else "none"
+
+
+## Clave de sincronizacion -> ruta local de los archivos sueltos presentes en este dispositivo.
+static func local_files() -> Dictionary:
+	var out := {CHECKPOINT_KEY: Paths.save_dir.path_join(CHECKPOINT_KEY)}
+	for game_id in ["yugi", "kaiba", "joey"]:
+		var dir := Paths.save_dir.path_join("replays").path_join(game_id)
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension().to_lower() == "ydr":
+				out["replays/%s/%s" % [game_id, file]] = dir.path_join(file)
+	return out
+
+
+static func local_path(key: String) -> String:
+	if key == CHECKPOINT_KEY:
+		return Paths.save_dir.path_join(key)
+	var parts := key.split("/")
+	if parts.size() != 3 or parts[0] != "replays" or parts[1] not in ["yugi", "kaiba", "joey"] \
+			or parts[2].get_extension().to_lower() != "ydr" or parts[2].get_file() != parts[2] \
+			or parts[2].begins_with("."):
+		return "" # clave ajena o mal formada: no escribir fuera de saves/replays
+	return Paths.save_dir.path_join(key)
+
+
+func _sync_files(allow_download: bool) -> String:
+	var listing := await _remote_files()
+	if listing.has("error"):
+		return listing.error
+	var remote: Dictionary = listing.files
+	var records: Dictionary = _sync.get("files", {})
+	var present := local_files()
+	var keys := {}
+	for key in present: keys[key] = true
+	for key in remote: keys[key] = true
+	for key in records: keys[key] = true
+	var changed_here := false
+	for key: String in keys:
+		var path := local_path(key)
+		if path == "":
+			continue
+		var record: Array = records.get(key, ["", "", ""])
+		var meta: Dictionary = remote.get(key, {})
+		var local_md5 := FileAccess.get_md5(path) if FileAccess.file_exists(path) else ""
+		var remote_md5 := str(meta.get("md5Checksum", ""))
+		var action := decide_file(local_md5, remote_md5, record[1], record[2])
+		if action == "newest":
+			var remote_time := int(Time.get_unix_time_from_datetime_string(str(meta.get("modifiedTime", "")).left(19)))
+			action = "upload" if FileAccess.get_modified_time(path) >= remote_time else "download"
+		if action in ["download", "delete_local"] and not allow_download:
+			_notice = PENDING
+			continue
+		match action:
+			"forget":
+				records.erase(key)
+			"none":
+				records[key] = [str(meta.get("id", record[0])), local_md5, remote_md5]
+			"upload":
+				var uploaded := await _upload_file(key, path, str(meta.get("id", record[0])))
+				if uploaded.has("error"):
+					return uploaded.error
+				records[key] = [uploaded.id, uploaded.local, uploaded.remote]
+			"download":
+				var body := await _api_request(HTTPClient.METHOD_GET, "%s/drive/v3/files/%s?alt=media" % [_api, meta.id])
+				if body.code != 200:
+					return _error_text(body, _json(body))
+				var err := _write_file(path, body.body)
+				if err != OK:
+					return "No se pudo escribir %s: %s" % [key, error_string(err)]
+				records[key] = [str(meta.id), FileAccess.get_md5(path), remote_md5]
+				changed_here = true
+			"delete_local":
+				if DirAccess.remove_absolute(path) != OK:
+					return "No se pudo borrar %s." % key
+				records.erase(key)
+				changed_here = true
+			"delete_remote":
+				var trashed := await _api_request(HTTPClient.METHOD_PATCH, "%s/drive/v3/files/%s?fields=id" % [_api, meta.id],
+						["Content-Type: application/json"], JSON.stringify({"trashed": true}).to_utf8_buffer())
+				if trashed.code not in [200, 404]:
+					return _error_text(trashed, _json(trashed))
+				records.erase(key)
+	_sync["files"] = records
+	_save_state()
+	if changed_here:
+		files_replaced.emit()
+	return ""
+
+
+func _remote_files() -> Dictionary:
+	if _sync.get("folder_id", "") == "":
+		return {"files": {}}
+	var url := "%s/drive/v3/files?q=%s&pageSize=1000&fields=%s&spaces=drive" % [_api,
+			("'%s' in parents and trashed = false" % _sync.folder_id).uri_encode(), ("files(%s,name)" % FILE_FIELDS).uri_encode()]
+	var response := await _api_request(HTTPClient.METHOD_GET, url)
+	var data := _json(response)
+	if response.code == 404:
+		return {"files": {}}
+	if response.code != 200 or not data.get("files") is Array:
+		return {"error": _error_text(response, data)}
+	var out := {}
+	for file: Dictionary in data.files:
+		var key := str(file.get("appProperties", {}).get("sync_key", ""))
+		if key != "" and not out.has(key):
+			out[key] = file
+	return {"files": out}
+
+
+func _upload_file(key: String, path: String, file_id: String) -> Dictionary:
+	var content := FileAccess.get_file_as_bytes(path)
+	if content.is_empty():
+		return {"error": "No se pudo leer %s." % key}
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_MD5)
+	digest.update(content)
+	var local_md5 := digest.finish().hex_encode()
+	var properties := {"sync_key": key, "device": device_name(), "platform": OS.get_name()}
+	var response: Dictionary
+	if file_id != "":
+		response = await _multipart(HTTPClient.METHOD_PATCH, "/" + file_id, {"appProperties": properties}, content, BINARY_MIME)
+		if response.code == 404:
+			file_id = ""
+	if file_id == "":
+		var folder := await _ensure_folder()
+		if folder != "":
+			return {"error": folder}
+		response = await _multipart(HTTPClient.METHOD_POST, "", {"name": key.replace("/", "-"), "parents": [_sync.folder_id],
+				"mimeType": BINARY_MIME, "appProperties": properties}, content, BINARY_MIME)
+	var meta := _json(response)
+	if response.code != 200 or not meta.has("md5Checksum"):
+		return {"error": _error_text(response, meta)}
+	return {"id": str(meta.id), "local": local_md5, "remote": str(meta.md5Checksum)}
+
+
+## Reemplazo atomico: un cierre a mitad de la descarga no deja un duelo o repeticion cortados.
+static func _write_file(path: String, content: PackedByteArray) -> Error:
+	var err := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if err != OK:
+		return err
+	var temporary := path + ".download"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_buffer(content)
+	file.close()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(temporary, path)
+
+
+func _ensure_folder() -> String:
+	if _sync.get("folder_id", "") != "":
+		return ""
+	var created := await _api_request(HTTPClient.METHOD_POST, _api + "/drive/v3/files?fields=id",
+			["Content-Type: application/json"], JSON.stringify({"name": FOLDER_NAME, "mimeType": FOLDER_MIME}).to_utf8_buffer())
+	var folder := _json(created)
+	if created.code != 200 or not folder.has("id"):
+		return _error_text(created, folder)
+	_sync["folder_id"] = str(folder.id)
+	return ""
+
+
 ## keep: "local" sube esta partida sobre Drive; "remote" aplica la de Drive aqui.
 func resolve_conflict(keep: String) -> void:
 	if state != "conflict" or _busy:
@@ -447,6 +739,8 @@ func resolve_conflict(keep: String) -> void:
 		error = await _upload()
 	conflict = {}
 	_remote_body = PackedByteArray()
+	if error == "":
+		error = await _sync_files(true)
 	_finish_sync(error, true)
 
 
@@ -549,13 +843,9 @@ func _upload() -> String:
 	if _sync.get("file_id", "") != "":
 		response = await _multipart(HTTPClient.METHOD_PATCH, "/" + str(_sync.file_id), {"appProperties": properties}, content)
 	else:
-		if _sync.get("folder_id", "") == "":
-			var created := await _api_request(HTTPClient.METHOD_POST, _api + "/drive/v3/files?fields=id",
-					["Content-Type: application/json"], JSON.stringify({"name": FOLDER_NAME, "mimeType": FOLDER_MIME}).to_utf8_buffer())
-			var folder := _json(created)
-			if created.code != 200 or not folder.has("id"):
-				return _error_text(created, folder)
-			_sync["folder_id"] = str(folder.id)
+		var folder := await _ensure_folder()
+		if folder != "":
+			return folder
 		response = await _multipart(HTTPClient.METHOD_POST, "", {"name": SaveData.FILE_NAME, "parents": [_sync.folder_id],
 				"mimeType": "application/json", "appProperties": properties}, content)
 	var meta := _json(response)
@@ -568,15 +858,15 @@ func _upload() -> String:
 	return ""
 
 
-func _multipart(method: int, suffix: String, metadata: Dictionary, content: PackedByteArray) -> Dictionary:
+func _multipart(method: int, suffix: String, metadata: Dictionary, content: PackedByteArray, mime := "application/json") -> Dictionary:
 	var boundary := "poc-%d" % randi()
 	return await _api_request(method, "%s/upload/drive/v3/files%s?uploadType=multipart&fields=%s" % [_api, suffix, FILE_FIELDS],
-			["Content-Type: multipart/related; boundary=" + boundary], multipart_body(metadata, content, boundary))
+			["Content-Type: multipart/related; boundary=" + boundary], multipart_body(metadata, content, boundary, mime))
 
 
-static func multipart_body(metadata: Dictionary, content: PackedByteArray, boundary: String) -> PackedByteArray:
-	var body := ("--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--%s\r\nContent-Type: application/json\r\n\r\n"
-			% [boundary, JSON.stringify(metadata), boundary]).to_utf8_buffer()
+static func multipart_body(metadata: Dictionary, content: PackedByteArray, boundary: String, mime := "application/json") -> PackedByteArray:
+	var body := ("--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--%s\r\nContent-Type: %s\r\n\r\n"
+			% [boundary, JSON.stringify(metadata), boundary, mime]).to_utf8_buffer()
 	body.append_array(content)
 	body.append_array(("\r\n--%s--\r\n" % boundary).to_utf8_buffer())
 	return body
@@ -591,8 +881,24 @@ func _download() -> Dictionary:
 
 # --- OAuth y HTTP --------------------------------------------------------------------------
 
-func _ensure_token() -> bool:
+func _ensure_token(rejected_token := "") -> bool:
 	if _access_token != "" and Time.get_unix_time_from_system() < _access_expiry - 60.0:
+		return true
+	if _token_client == "android":
+		var serial := _link_serial
+		var result := await _authorize_android(false, rejected_token)
+		if serial != _link_serial:
+			return false
+		if result.token == "":
+			detail = _android_error(result.error)
+			return false
+		var account := await _drive_account(result.token)
+		if serial != _link_serial:
+			return false
+		if account.is_empty() or account != _android_account:
+			detail = "No se pudo confirmar la cuenta vinculada. / Could not verify the linked account."
+			return false
+		_accept_token({"access_token": result.token})
 		return true
 	var credentials := _token_credentials()
 	var response := await _post_form(_oauth + "/token", {"client_id": credentials[0], "client_secret": credentials[1],
@@ -620,8 +926,9 @@ func _api_request(method: int, url: String, headers: Array = [], body := PackedB
 		var response := await _request(method, url, headers + ["Authorization: Bearer " + _access_token], body)
 		if response.code != 401 or attempt == 1:
 			return response
+		var rejected_token := _access_token
 		_access_token = "" # caducado antes de tiempo: renovar una vez
-		if not await _ensure_token():
+		if not await _ensure_token(rejected_token):
 			return response
 	return {}
 
@@ -686,10 +993,11 @@ func _store_token(token: String, client := "tv") -> bool:
 	var file := FileAccess.open_encrypted_with_pass(_token_path(), FileAccess.WRITE, _token_key())
 	if file == null:
 		return false
-	# Los tokens del cliente de escritorio llevan prefijo; los antiguos, sin prefijo, son "tv".
-	file.store_string(("desktop:" if client == "desktop" else "") + token)
+	# Android solo guarda la identidad de Drive. Los tokens antiguos llevan su prefijo original.
+	file.store_string(token if client == "tv" else client + ":" + token)
 	file.close()
-	_refresh_token = token
+	_refresh_token = "" if client == "android" else token
+	_android_account = token if client == "android" else ""
 	_token_client = client
 	return true
 

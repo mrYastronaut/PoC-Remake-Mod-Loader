@@ -66,7 +66,12 @@ def build(cache: Path, out: Path, keystore: Path | None, abi: str = "arm64",
     work = out / "work"
     work.mkdir()
     java, sdk = java_home(), android_sdk()
-    env = dict(os.environ, JAVA_HOME=str(java), PATH=str(java / "bin") + os.pathsep + os.environ["PATH"])
+    # Gradle rechaza ANDROID_HOME y ANDROID_SDK_ROOT distintos (los runners de GitHub traen dos SDK):
+    # se deja solo ANDROID_HOME, que Gradle recomienda, apuntando al SDK elegido.
+    env = dict(os.environ, JAVA_HOME=str(java), PATH=str(java / "bin") + os.pathsep + os.environ["PATH"],
+               ANDROID_HOME=str(sdk))
+    env.pop("ANDROID_SDK_ROOT", None)
+    print("SDK Android:", sdk, flush=True)
     release = keystore is not None
     if keystore is None and check_keystore is not None:
         keystore = check_keystore
@@ -83,6 +88,7 @@ def build(cache: Path, out: Path, keystore: Path | None, abi: str = "arm64",
     apk = out / apk_name
     subprocess.run([sys.executable, str(source / "tools/android/build_apk.py"), "--engine-only",
                     "--release" if release else "--first-build", "--abi", abi, "--godot", str(godot), "--sdk", str(sdk),
+                    "--android-template", str((cache / "android_source.zip").resolve()),
                     "--debug-keystore", str(keystore.resolve()), "--work", str(work / "build"),
                     "--output", str(apk)], check=True, env=env)
     shutil.copyfile(work / "build" / metadata_name, out / metadata_name)

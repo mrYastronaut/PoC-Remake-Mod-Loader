@@ -1207,7 +1207,7 @@ func advance(delta: float) -> void:
 			# 438d20/439480 piden start en el primer avance del rótulo, tras abrir el sombreado.
 			Audio.play_sfx("%s/voice/internal/start.wav" % game)
 		frame += 1
-		if game == "joey" and active.get("mode", "") == "shuffle":
+		if active.get("mode", "") == "shuffle":
 			PortraitEffects._timed_sounds(active, frame)
 		if active.has("counter_object"):
 			var counter_object: Dictionary = active["counter_object"]
@@ -1537,11 +1537,11 @@ func _begin() -> void:
 		active["frames"] = delay + lp_ticks(absi(int(active["remaining_amount"])))
 		_lp_number.erase(active["p"])
 	var sound: String = {"move": "card_move", "flip": "card_open", "change_position": "card_move", "shuffle": "card_move", "summon": "card_open", "set": "card_move", "special": "reborn", "destroy_effect": "card_normal_brake", "explosion": "card_attacked_brake", "card_effect": "magic_active", "attack": "attack", "chain": "chain", "coin": "coin", "dice": "dice", "next_turn": "turn_change", "banner": "start", "exodia": "exodia_a", "fusion": "fusion1"}.get(mode, "")
-	if mode == "shuffle" and game == "joey":
-		# 453560 pide el mismo sonido cada 64 unidades entre 64 y 256.
+	if mode == "shuffle":
+		# Y43a5c0/Ka43ace0/Jo453560 piden el mismo sonido cada 64 unidades entre 64 y 256.
 		sound = ""
-		const MOVE_SOUND := "joey/voice/internal/card_move.wav"
-		active["sounds"] = [[8, MOVE_SOUND], [16, MOVE_SOUND], [24, MOVE_SOUND], [32, MOVE_SOUND]]
+		var move_sound := "%s/voice/internal/card_move.wav" % game
+		active["sounds"] = [[8, move_sound], [16, move_sound], [24, move_sound], [32, move_sound]]
 	if mode == "fusion" and game == "kaiba": sound = "" # Sin fusion1 en 43f2c0.
 	if mode == "set": sound = "" # Y43e280/Ka43e9b0: el constructor no reproduce audio.
 	# Cotejo por valores (30-10-2026): al invocar (0x6f) los tres juegos solo piden card_move (el
@@ -1923,10 +1923,15 @@ func _render() -> void:
 				var transfer := 0 if counter < 128 else (counter - 128) * 4
 				_card(active.get("card", 0), DuelVisualMath.interpolate(from, to, transfer), true, Vector2(200, 290) * scale_fx / 65536.0, PI if (active.get("a", 0) & 1) else 0)
 				return
-			var weight := DuelVisualMath.cos_fx(mini(frame * 32, 256) / 2 - 128)
+			var counter := mini(frame * 32, 256)
+			if game in ["yugi", "kaiba"]:
+				# Y410030/Ka410030: la carta suma 0x20 y se recoloca en el mismo tick en que el
+				# buzón despacha el movimiento, antes de dibujarse (D49).
+				counter = mini((frame + 1) * 32, 256)
+				t = counter / 256.0
+			var weight := DuelVisualMath.cos_fx(counter / 2 - 128)
 			var angle_from: float = active.get("from_angle", PI if active.get("p", 0) == 1 else 0)
 			var angle_to: float = active.get("to_angle", angle_from)
-			var counter := mini(frame * 32, 256)
 			var face: bool = not active.get("hidden", false)
 			var squeeze := 1.0
 			if active.has("face_from"):
