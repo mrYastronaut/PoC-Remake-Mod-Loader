@@ -260,6 +260,7 @@ static func apply_to_tables(tables: CardTables, storage_dir: String) -> int:
 		tables.props[index] = pack_prop(card)
 		tables.packs[index] = card["pack"]
 		tables.int_ids[card["internal_id"]] = index
+		tables.mod_keys[int(card["internal_id"])] = "%s:%s" % [card["mod"], card["key"]]
 		if str(card.get("effect", "")) != "":
 			tables.mod_effects[int(card["internal_id"])] = str(card["effect"])
 		if card.has("revive_by"):

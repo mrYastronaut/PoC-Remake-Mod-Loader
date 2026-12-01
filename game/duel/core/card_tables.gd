@@ -18,6 +18,8 @@ var max_index := MAX_INDEX
 ## internal_id -> clave de efecto ("effect" de cards.json) de las cartas de mods que lo piden;
 ## la implementa un script del mod (ModScript).
 var mod_effects := {}
+## internal_id -> "<mod id>:<card key>" of every card added by a mod (ModScript.card_index uses it).
+var mod_keys := {}
 ## internal_id de una carta de mod -> ids de cartas originales que pueden invocarla desde el
 ## cementerio ("revive_by" de cards.json).
 var mod_revive := {}

@@ -96,6 +96,7 @@ func _run() -> void:
 	check(added == 3, "3 cartas anadidas (hubo %d)" % added)
 	check(t.id_of(7) == 1917 and t.id_of(8) == 1916 and t.id_of(9) == 1915, "ids de 1919 hacia abajo evitando 1919 y el par 1918/3918 (%d,%d,%d)" % [t.id_of(7), t.id_of(8), t.id_of(9)])
 	check(t.index_of(1917) == 7 and t.index_of(1916) == 8 and t.index_of(1915) == 9, "index_of es el inverso de id_of")
+	check(t.mod_keys.get(1917) == "gods:alpha" and t.mod_keys.get(1916) == "gods:beta" and t.mod_keys.size() == 3, "mod_keys: id interno -> mod:clave (%s)" % str(t.mod_keys))
 	check(t.type_of(7) == 1 and t.type_of(9) == 21, "tipo de carta/trampa")
 	check(t.packs[7] == 1 and t.packs[9] == 3, "bits de pack")
 	check(t.id_of(5) == 1918 and t.id_of(6) == 3918 and t.index_of(1918) == 5 and t.index_of(3918) == 6, "tablas base intactas")

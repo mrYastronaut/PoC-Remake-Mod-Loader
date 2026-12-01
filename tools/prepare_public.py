@@ -26,7 +26,7 @@ OWN_ASSETS = {"game/assets/music/launcher_theme.mp3",
               "game/assets/backgrounds/joey_duel.png",
               "game/assets/backgrounds/kaiba_duel.png"}
 # Mod loader: tests and a data-only example mod (its two images were made for this project).
-MOD_FILES = {"game/tests/mod_cards_test.gd", "game/tests/mod_events_test.gd", "game/tests/mod_rules_test.gd", "game/tests/mod_decks_test.gd", "game/tests/mod_manager_test.gd",
+MOD_FILES = {"game/tests/mod_cards_test.gd", "game/tests/mod_events_test.gd", "game/tests/mod_rules_test.gd", "game/tests/mod_summon_test.gd", "game/tests/mod_decks_test.gd", "game/tests/mod_manager_test.gd",
              "game/tests/mod_registry_test.gd", "game/tests/mod_rewards_test.gd", "game/tests/mod_save_test.gd",
              "game/tests/mods_dialog_test.gd", "tools/tests/test_mods.py",
              "docs/examples/dummy-card-mod/mod.json", "docs/examples/dummy-card-mod/cards.json"}

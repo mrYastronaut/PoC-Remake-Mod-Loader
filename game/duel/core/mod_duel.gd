@@ -345,6 +345,13 @@ func _emit_command(after: bool) -> void:
 	var event := ModEvents.build(op, cmd_player(), cmd_a(), cmd_b(), cmd_c())
 	for script: ModScript in _scripts:
 		script.on_event(name, event, after)
+	# A monster Normal Summoned face-up from the hand (0xc4 finished and it is face-up, not Set).
+	if after and op == 0xc4:
+		var z := cmd_b() & 0xf
+		var summoned := m.u16(DuelMem.zone(cmd_player() & 1, z)) & 0xfff if z < 5 else 0
+		if summoned != 0 and (m.u8(DuelMem.zone(cmd_player() & 1, z) + 6) & 2) != 0:
+			for script: ModScript in _scripts:
+				script.on_normal_summoned(cmd_player() & 1, z, summoned)
 
 
 ## FUN_0053aca0: command dispatcher. The first tick of a command announces it (before).
@@ -393,6 +400,7 @@ func f53dbf0() -> int:
 	_tick += 1
 	_resolve_effect_choice()
 	for script: ModScript in _scripts:
+		script._poll_yes_no()
 		script.on_tick()
 	_run_tasks()
 	return result

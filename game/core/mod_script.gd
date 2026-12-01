@@ -41,6 +41,12 @@ func on_placed(_p: int, _z: int, _index: int) -> void:
 	pass
 
 
+## A monster was Normal Summoned face-up from the hand into zone z of player p (not Set, not
+## Special Summoned). `index` is its table index. Use it for "when this card is Normal Summoned".
+func on_normal_summoned(_p: int, _z: int, _index: int) -> void:
+	pass
+
+
 ## The first tick of an End Phase, once the phase announcement was issued. Queue anything that
 ## has to finish before the turn ends with duel.schedule(..., "end_phase").
 func on_end_phase() -> void:
@@ -234,3 +240,123 @@ func glow(p: int, z: int) -> void:
 	var index := monster_index(p, z)
 	if index != 0:
 		duel.present("card_effect", {"p": p & 1, "card": duel.f401a70(index), "loc": 0, "c": z})
+
+
+# --- cards of this mod, by their cards.json key ---------------------------------------------------
+
+## Table index of this mod's card with that cards.json "key" (0 if it is not loaded).
+func card_index(key: String) -> int:
+	var full := "%s:%s" % [mod_id, key]
+	for id in cards.mod_keys:
+		if cards.mod_keys[id] == full:
+			return cards.index_of(int(id))
+	return 0
+
+
+## Internal id of this mod's card with that key (0 if it is not loaded).
+func card_internal_id(key: String) -> int:
+	var full := "%s:%s" % [mod_id, key]
+	for id in cards.mod_keys:
+		if cards.mod_keys[id] == full:
+			return int(id)
+	return 0
+
+
+## Is the table index `index` this mod's card `key`?
+func is_card(index: int, key: String) -> bool:
+	var want := card_index(key)
+	return want != 0 and (index & 0xfff) == want
+
+
+## Does player p control a face-up monster that is this mod's card `key`?
+func controls_card(p: int, key: String) -> bool:
+	for z in range(5):
+		if is_card(monster_index(p, z), key) and is_face_up(p, z):
+			return true
+	return false
+
+
+## First empty monster zone of player p, -1 if there is none.
+func free_monster_zone(p: int) -> int:
+	for z in range(5):
+		if monster_index(p, z) == 0:
+			return z
+	return -1
+
+
+## Is this mod's card `key` in the Deck of player p?
+func deck_has(p: int, key: String) -> bool:
+	var want := card_index(key)
+	if want == 0:
+		return false
+	var base := DuelMem.pl(p & 1)
+	for i in range(m.u8(base + DuelMem.P_DECK_N)):
+		if (m.u16(base + DuelMem.P_DECK + i * 4) & 0xfff) == want:
+			return true
+	return false
+
+
+## Can player p Special Summon this mod's card `key` from the Deck right now (it is in the Deck
+## and a monster zone is free)?
+func can_special_summon_from_deck(p: int, key: String) -> bool:
+	return free_monster_zone(p) >= 0 and deck_has(p, key)
+
+
+## Special Summon this mod's card `key` from the Deck of player p into the first free monster zone
+## (face-up; Defense Position if `defense`). Takes the card out of the Deck and issues the engine's
+## summon command (0x71), so the summon animation and every event/hook run as for any summon.
+## Returns false (and does nothing) if the card is not in the Deck or no zone is free.
+func special_summon_from_deck(p: int, key: String, defense := false) -> bool:
+	p &= 1
+	var zone := free_monster_zone(p)
+	var internal := card_internal_id(key)
+	if zone < 0 or internal == 0:
+		return false
+	var entry := m.local(4)
+	if duel.f5428a0(p, internal, entry) == 0:
+		return false
+	var a := (zone << 12) | (int(defense) << 9) | 0x100 | DuelMem.LOC_DECK
+	duel.issue((p << 15) | 0x71, a, m.u16(entry), m.u16(entry + 2))
+	return true
+
+
+# --- optional effects: "you can ..." --------------------------------------------------------------
+
+var _yes_no: Dictionary = {}   # {"yes": Callable} while a Yes/No question is open
+
+
+## Ask player p whether to use an optional effect. The CPU (p == 1) always says yes. `on_yes` runs
+## once the engine is idle again. Does nothing if another question is already open.
+func ask_yes_no(p: int, prompt: String, on_yes: Callable) -> void:
+	if p & 1:
+		schedule(0, _when_idle.bind(on_yes))
+		return
+	if not _yes_no.is_empty():
+		return
+	_yes_no = {"yes": on_yes}
+	duel.ask_literal(prompt)
+
+
+## Scheduled task: runs `task` once the engine is idle (returns false to be retried until then).
+func _when_idle(task: Callable) -> bool:
+	if duel.engine_busy():
+		return false
+	task.call()
+	return true
+
+
+## Called by ModDuel every tick (before on_tick): resolves the open Yes/No question.
+func _poll_yes_no() -> void:
+	if _yes_no.is_empty() or duel.engine_busy():
+		return
+	if not duel.dialog_open.is_empty() or not duel.dialog_answered:
+		return
+	var yes := int(duel.dialog_answer) == 1
+	duel.dialog_answered = false
+	duel.dialog_answer = -1
+	duel.dialog_custom_choices = false
+	var callback: Callable = _yes_no["yes"]
+	_yes_no = {}
+	if yes:
+		callback.call()
+

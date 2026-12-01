@@ -107,7 +107,7 @@ godot --headless --path game --script res://tests/<name>.gd -- --storage=<empty 
 ```
 
 where `<name>` is `mod_registry_test`, `mod_cards_test`, `mod_manager_test`, `mod_save_test`,
-`mod_decks_test`, `mod_rewards_test`, `mod_events_test`, `mod_rules_test` or `mods_dialog_test`. After adding new `.gd` files run
+`mod_decks_test`, `mod_rewards_test`, `mod_events_test`, `mod_rules_test`, `mod_summon_test` or `mods_dialog_test`. After adding new `.gd` files run
 `godot --headless --path game --import` once so Godot registers the new classes.
 
 ## Not implemented yet
@@ -232,6 +232,19 @@ Actions available on `ModScript` (they wrap the engine so scripts do not touch r
 `atk_of(p, z)`, `each_monster()`, `pay_lp(p, amount)`, `gain_lp(p, amount)`,
 `destroy_monster(p, z)`, `glow(p, z)`, plus the scheduling, dialog and targeting helpers listed
 above. Add a new hook to `ModDuel` only for a mechanic that no command or action covers.
+
+**Cards of your own mod and Special Summon from the Deck.** Scripts refer to cards by their
+`cards.json` `key`, so a card does not need an `effect` to be found by another card's script:
+`card_index(key)`, `is_card(index, key)`, `controls_card(p, key)` (a face-up monster),
+`deck_has(p, key)`, `free_monster_zone(p)`, `can_special_summon_from_deck(p, key)` and
+`special_summon_from_deck(p, key, defense := false)`. The last one takes the card out of the Deck
+and issues the engine's summon command (`0x71`), so the summon animation and every event and hook
+run as for any summon. The hook `on_normal_summoned(p, z, index)` fires when a monster is Normal
+Summoned face-up from the hand (not Set, not Special Summoned), and
+`ask_yes_no(p, prompt, on_yes)` asks the human whether to use an optional effect (the CPU always
+says yes). Together they make a "when Normal Summoned, you can Special Summon X from your Deck"
+card a short script: see `scripts/kings_knight.gd` in the Arcana Knights mod. `mod_summon_test`
+covers these helpers.
 
 **Rules.** Besides events, the engine can ask scripts questions. These `ModScript` methods are
 called for every monster on the field and for every loaded script, so a card can restrict other

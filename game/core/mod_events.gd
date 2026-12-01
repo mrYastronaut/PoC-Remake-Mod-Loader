@@ -19,7 +19,7 @@ const NAMES := {
 	0x7f: "position_change",  ## a = zone, the monster changes its battle position
 	0x80: "flip",             ## a = zone
 	0x91: "flip",             ## a = zone
-	0xc4: "hand_monster",     ## a monster is summoned or set from the hand
+	0xc4: "hand_monster",     ## a monster is summoned or set from the hand: zone, hand, card_id
 	0xc5: "hand_spell_trap",  ## a spell/trap is activated or set from the hand
 }
 
@@ -42,6 +42,10 @@ static func build(op: int, p: int, a: int, b: int, c: int) -> Dictionary:
 		0x71:
 			e["zone"] = a >> 12
 			e["card_id"] = b & 0xfff
+		0xc4:
+			e["card_id"] = a & 0xfff
+			e["zone"] = b & 0xf
+			e["hand"] = (b & 0xff) >> 4
 		0x7f, 0x80, 0x91:
 			e["zone"] = a
 	return e
