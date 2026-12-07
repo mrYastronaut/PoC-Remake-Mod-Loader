@@ -47,6 +47,16 @@ func on_normal_summoned(_p: int, _z: int, _index: int) -> void:
 	pass
 
 
+## A chain link (an activated card or effect) is about to resolve. `info` describes it:
+## entry (chain entry address), serial (distinct for every link that resolves), index and kind of the
+## card (monster < 0x15, Trap 0x15, Spell 0x16), controller, negated, and targets: [{p, z}] the
+## monsters/cards the effect targets (empty for effects that do not target). Return true to hold the
+## resolution back while you ask or pay something; it is called again every tick until you return
+## false. Use negate_link(info) to negate the effect.
+func on_effect_resolving(_info: Dictionary) -> bool:
+	return false
+
+
 ## The first tick of an End Phase, once the phase announcement was issued. Queue anything that
 ## has to finish before the turn ends with duel.schedule(..., "end_phase").
 func on_end_phase() -> void:
@@ -327,14 +337,26 @@ var _yes_no: Dictionary = {}   # {"yes": Callable} while a Yes/No question is op
 
 ## Ask player p whether to use an optional effect. The CPU (p == 1) always says yes. `on_yes` runs
 ## once the engine is idle again. Does nothing if another question is already open.
-func ask_yes_no(p: int, prompt: String, on_yes: Callable) -> void:
+func ask_yes_no(p: int, prompt: String, on_yes: Callable, on_no := Callable()) -> void:
 	if p & 1:
 		schedule(0, _when_idle.bind(on_yes))
 		return
 	if not _yes_no.is_empty():
 		return
-	_yes_no = {"yes": on_yes}
+	_yes_no = {"yes": on_yes, "no": on_no}
 	duel.ask_literal(prompt)
+
+
+## Shows the game's one-button OK window with literal text, then runs `on_ok` once the engine is idle.
+## The CPU does not see it.
+func ask_ok(p: int, text: String, on_ok: Callable) -> void:
+	if p & 1:
+		schedule(0, _when_idle.bind(on_ok))
+		return
+	if not _yes_no.is_empty():
+		return
+	_yes_no = {"yes": on_ok, "no": on_ok}
+	duel.ask_ok(text)
 
 
 ## Scheduled task: runs `task` once the engine is idle (returns false to be retried until then).
@@ -356,7 +378,59 @@ func _poll_yes_no() -> void:
 	duel.dialog_answer = -1
 	duel.dialog_custom_choices = false
 	var callback: Callable = _yes_no["yes"]
+	var on_no: Callable = _yes_no.get("no", Callable())
 	_yes_no = {}
 	if yes:
 		callback.call()
+	elif on_no.is_valid():
+		on_no.call()
+
+
+# --- chain links, hand and discards ----------------------------------------------------------------
+
+## Negates the chain link described by `info` (see on_effect_resolving): its effect does not resolve.
+## A Spell/Trap is shown negated and goes to the graveyard, like the engine's own negations.
+func negate_link(info: Dictionary) -> void:
+	var entry: int = info["entry"]
+	var flags := m.u16(entry + 2)
+	var loc := (flags >> 4) & 0x3f
+	if int(info["kind"]) >= 0x15:
+		# Spell/Trap on the field: the engine's negation command, with the electrical animation.
+		duel.issue((flags << 15) | 0xb1, loc, 1, 0)
+	elif loc < 5:
+		# Monster effect: the same animation (duel/chain/disable) over the monster.
+		var zone := DuelMem.zone(flags & 1, loc)
+		duel.present("chain_disable", {"p": flags & 1, "zone": loc, "defense": m.u8(zone + 6) & 1})
+	m.set_u8(entry + 4, m.u8(entry + 4) | 4)
+
+
+## Table index of the card at hand position `pos` of player p.
+func hand_card_index(p: int, pos: int) -> int:
+	return m.u16(DuelMem.pl(p & 1) + DuelMem.P_HAND + pos * 4) & 0xfff
+
+
+## Hand positions of player p holding a card of that kind (0x15 Trap, 0x16 Spell, below 0x15 Monster).
+func hand_positions_of_kind(p: int, kind: int) -> Array:
+	var out: Array = []
+	for pos in range(hand_count(p)):
+		var k := duel.ctype(hand_card_index(p, pos))
+		if k == kind or (kind < 0x15 and k < 0x15):
+			out.append(pos)
+	return out
+
+
+## Discards the card at hand position `pos` of player p (the engine's own discard command).
+func discard_from_hand(p: int, pos: int) -> void:
+	duel.issue(((p & 1) << 15) | 0xc0, pos, 1, 0)
+
+
+## Name of a card for a dialog (the card database when it is available).
+func card_name(index: int) -> String:
+	var id := duel.f401a70(index) & 0xffff
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var db: Node = (loop as SceneTree).root.get_node_or_null("CardDB")
+		if db != null and db.has_method("name_of"):
+			return str(db.call("name_of", id))
+	return "card %d" % id
 

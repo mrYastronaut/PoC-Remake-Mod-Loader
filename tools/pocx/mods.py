@@ -136,6 +136,20 @@ def validate_card(card: object, mod_games: list[str]) -> list[str]:
                         ok = False
                 if not ok:
                     errors.append(f"revive_by: id invalido: {entry}")
+    if "fusion_materials" in card:
+        materials = card["fusion_materials"]
+        if card.get("category", "monster") != "monster" or card.get("monster_kind") != "fusion":
+            errors.append("fusion_materials solo en monstruos con monster_kind fusion")
+        elif not isinstance(materials, list) or not 2 <= len(materials) <= 3:
+            errors.append("fusion_materials debe ser una lista de 2 o 3 materiales (clave de una carta del mod o id interno)")
+        else:
+            for entry in materials:
+                if isinstance(entry, str):
+                    ok = re.fullmatch(r"[a-z0-9_]+", entry) is not None
+                else:
+                    ok = isinstance(entry, int) and not isinstance(entry, bool) and 1 <= entry <= 1999
+                if not ok:
+                    errors.append(f"fusion_materials: material invalido: {entry}")
     return errors
 
 

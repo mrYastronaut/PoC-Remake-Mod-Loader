@@ -23,6 +23,8 @@ var mod_keys := {}
 ## internal_id de una carta de mod -> ids de cartas originales que pueden invocarla desde el
 ## cementerio ("revive_by" de cards.json).
 var mod_revive := {}
+## internal id of a mod Fusion monster -> internal ids of its materials (2 or 3).
+var mod_fusions := {}
 ## Scripts de los mods activos: [{"mod": id, "path": ruta}] (ver ModScripts).
 var mod_scripts: Array = []
 var ids := PackedInt32Array()

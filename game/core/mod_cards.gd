@@ -132,6 +132,24 @@ static func parse_card(raw: Variant, mod_games: Array) -> Dictionary:
 					errors.append("revive_by: id invalido: " + str(entry))
 				elif not revive_by.has(rid):
 					revive_by.append(rid)
+	var fusion_materials: Array = []
+	if r.has("fusion_materials"):
+		var key_re := RegEx.new()
+		key_re.compile("^[a-z0-9_]+$")
+		if category != "monster" or kind != "fusion":
+			errors.append("fusion_materials solo en monstruos con monster_kind fusion")
+		elif not r["fusion_materials"] is Array or r["fusion_materials"].size() < 2 or r["fusion_materials"].size() > 3:
+			errors.append("fusion_materials debe ser una lista de 2 o 3 materiales (clave de una carta del mod o id interno)")
+		else:
+			for entry in r["fusion_materials"]:
+				if entry is String and key_re.search(entry) != null:
+					fusion_materials.append(entry)
+				else:
+					var mid := _parse_id(entry) if not entry is String else -1
+					if mid < 1 or mid > 1999:
+						errors.append("fusion_materials: material invalido: " + str(entry))
+					else:
+						fusion_materials.append(mid)
 	if not errors.is_empty():
 		return {"ok": false, "card": {}, "errors": errors}
 	var card := {
@@ -149,6 +167,8 @@ static func parse_card(raw: Variant, mod_games: Array) -> Dictionary:
 		card["engine_code"] = engine_code
 	if not revive_by.is_empty():
 		card["revive_by"] = revive_by
+	if not fusion_materials.is_empty():
+		card["fusion_materials"] = fusion_materials
 	if limit > 0:
 		card["limit"] = limit
 	if reward_weight > 0:
@@ -265,6 +285,22 @@ static func apply_to_tables(tables: CardTables, storage_dir: String) -> int:
 			tables.mod_effects[int(card["internal_id"])] = str(card["effect"])
 		if card.has("revive_by"):
 			tables.mod_revive[int(card["internal_id"])] = card["revive_by"]
+	# Fusion recipes: materials are keys of cards of the same mod or internal ids of base cards.
+	var by_key := {}
+	for card: Dictionary in cards:
+		by_key["%s:%s" % [card["mod"], card["key"]]] = int(card["internal_id"])
+	for card: Dictionary in cards:
+		if not card.has("fusion_materials"):
+			continue
+		var recipe: Array = []
+		for entry in card["fusion_materials"]:
+			var mid: int = by_key.get("%s:%s" % [card["mod"], entry], 0) if entry is String else int(entry)
+			if mid > 0:
+				recipe.append(mid)
+		if recipe.size() == (card["fusion_materials"] as Array).size():
+			tables.mod_fusions[int(card["internal_id"])] = recipe
+		else:
+			push_warning("mods: %s:%s: fusion_materials names a card that is not loaded" % [card["mod"], card["key"]])
 	tables.max_index = maxi(tables.max_index, top - 1)
 	return cards.size()
 

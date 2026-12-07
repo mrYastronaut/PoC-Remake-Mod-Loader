@@ -569,6 +569,11 @@ func card_and_pile_objects_busy() -> bool:
 	return anim_busy()
 
 
+## Number of materials (2 or 3) of a Fusion monster added by a mod, 0 if `id` is not one.
+func mod_fusion_count(_id: int) -> int:
+	return 0
+
+
 func present(kind: String, data := {}) -> void:
 	if (kind.begins_with("zone_") or kind.begins_with("field_to")) and data.has("zone"):
 		headless_detached.erase("%d:%d" % [int(data.get("p", 0)) & 1, int(data["zone"])])

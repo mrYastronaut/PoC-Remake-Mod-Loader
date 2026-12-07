@@ -9,15 +9,20 @@ const KING := r"""extends ModScript
 ## When this card is Normal Summoned while you control "Queen's Knight": you can Special Summon
 ## 1 "Jack's Knight" from your Deck.
 ##
-## It is built only from the loader's reusable pieces, so another "when Normal Summoned, Special
-## Summon X from the Deck" card is a copy of this file with other keys:
-##   on_normal_summoned -> controls_card / can_special_summon_from_deck -> ask_yes_no ->
-##   special_summon_from_deck.
+## The human player activates it by hand: after the Normal Summon, hover King's Knight and click
+## "Activate!" (it is also in the right-click cycle). The CPU uses it right after its Normal Summon.
+## Built only from the loader's reusable pieces, so another "when Normal Summoned, Special Summon X
+## from the Deck" card is a copy of this file with other keys:
+##   on_normal_summoned (marks the placement) -> monster_effect_actions (offers "Activate!") ->
+##   activate_monster_effect -> ask_yes_no -> glow -> special_summon_from_deck.
 
+const ACTION_EFFECT := 8      # native "Activate!" menu action (bit of the action mask)
 const REQUIRES := "queen"     # key of the card you must control
 const SUMMONS := "jack"       # key of the card summoned from the Deck
 const PROMPT := "Special Summon 1 \"Jack's Knight\" from your Deck?"
 const FX_GLOW_FRAMES := 17
+
+var _ready_keys := {}         # placement key -> true: Normal Summoned this turn, effect not used yet
 
 
 func _init() -> void:
@@ -27,16 +32,50 @@ func _init() -> void:
 func on_normal_summoned(p: int, z: int, index: int) -> void:
 	if not is_mine(index):
 		return
-	if not controls_card(p, REQUIRES) or not can_special_summon_from_deck(p, SUMMONS):
-		return
-	trace("king's knight p%d: condition met, asking to Special Summon from the Deck" % p)
-	ask_yes_no(p, PROMPT, _activate.bind(p, z, index))
+	var key := place_key(p, z)
+	_ready_keys[key] = true
+	if p == 1:   # the CPU has no hover menu: it uses the effect right away
+		schedule(0, _cpu_use.bind(z, key))
 
 
-func _activate(p: int, z: int, index: int) -> void:
+## The effect can only be used the turn it was Normal Summoned.
+func on_end_phase() -> void:
+	_ready_keys.clear()
+
+
+func _usable(p: int, z: int, index: int) -> bool:
+	if not is_mine(index) or not _ready_keys.get(place_key(p, z), false) or not is_face_up(p, z):
+		return false
+	return controls_card(p, REQUIRES) and can_special_summon_from_deck(p, SUMMONS)
+
+
+func monster_effect_actions(p: int, z: int, index: int, mask: int) -> int:
+	var phase := (m.u8(0xa133f2) >> 1) & 7
+	if p != (m.u16(0xa133f2) & 1) or phase not in [2, 4] or not _usable(p, z, index):
+		return mask
+	return mask | ACTION_EFFECT
+
+
+func activate_monster_effect(p: int, z: int, index: int, action: int) -> Variant:
+	if action != 3 or not is_mine(index):
+		return null
+	if _usable(p, z, index):
+		ask_yes_no(p, PROMPT, _resolve.bind(p, z, place_key(p, z)))
+	return 1
+
+
+func _cpu_use(z: int, key: int) -> bool:
+	if duel.engine_busy():
+		return false
+	_resolve(1, z, key)
+	return true
+
+
+func _resolve(p: int, z: int, key: int) -> void:
 	# The card must still be there, and the Deck and zones may have changed while asking.
-	if monster_index(p, z) != index or not can_special_summon_from_deck(p, SUMMONS):
+	if place_key(p, z) != key or not _usable(p, z, monster_index(p, z)):
 		return
+	_ready_keys.erase(key)
 	glow(p, z)
 	schedule(FX_GLOW_FRAMES, _summon.bind(p), "kings_knight")
 
@@ -170,64 +209,95 @@ func _run() -> void:
 		put(d, 0, z, 4)
 	check(s.free_monster_zone(0) == -1 and not s.special_summon_from_deck(0, "jack") and deck(d, 0) == [2], "full field: false and the Deck is untouched")
 
-	# --- King's Knight: Normal Summon with Queen's Knight, human answers Yes ---
+	# --- King's Knight: Normal Summon, then the human activates it by hand ---
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)   # player 0's turn, Main Phase
 	put(d, 0, 0, 1)
-	set_deck(d, 0, [4, 2])
+	set_deck(d, 0, [4, 2, 2])
 	hand_summon(d, 0, 0, 1, 3)
 	check(s.monster_index(0, 1) == 3 and s.is_face_up(0, 1), "King's Knight Normal Summoned (%d)" % s.monster_index(0, 1))
-	check(not s._yes_no.is_empty(), "the human is asked")
-	check(deck(d, 0) == [4, 2], "nothing happens before the answer")
+	check(s._yes_no.is_empty(), "no question pops up by itself after the summon")
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) != 0, "hovering King's Knight offers Activate!")
+	check((s.monster_effect_actions(0, 1, 3, 0x10) & 0x10) != 0, "the native actions in the mask stay")
+	check(s.activate_monster_effect(0, 1, 3, 4) == null, "another native action is left to the engine")
+	check(deck(d, 0) == [4, 2, 2], "nothing happens before the click")
+	check(s.activate_monster_effect(0, 1, 3, 3) == 1 and not s._yes_no.is_empty(), "Activate! asks the question")
+	check(deck(d, 0) == [4, 2, 2], "nothing happens before the answer")
 	d.dialog_answer = 1
 	d.dialog_answered = true
 	tick(d, 60)
-	check(s.monster_index(0, 2) == 2 and deck(d, 0) == [4], "Yes: Jack's Knight summoned from the Deck (zone2=%d deck=%s)" % [s.monster_index(0, 2), str(deck(d, 0))])
+	check(s.monster_index(0, 2) == 2 and deck(d, 0) == [4, 2], "Yes: one Jack's Knight summoned from the Deck (zone2=%d deck=%s)" % [s.monster_index(0, 2), str(deck(d, 0))])
+	var glows: Array = d.events.filter(func(e: Dictionary) -> bool: return e["kind"] == "card_effect")
+	check(glows.size() == 1 and glows[0]["loc"] == 0 and glows[0]["c"] == 1 and glows[0]["p"] == 0, "King's Knight glows exactly once (%s)" % str(glows))
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "used once: Activate! is gone even with another Jack's Knight in the Deck")
 
-	# --- answer No ---
+	# --- answer No: the effect stays available ---
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
 	put(d, 0, 0, 1)
 	set_deck(d, 0, [2])
 	hand_summon(d, 0, 0, 1, 3)
+	check(s.activate_monster_effect(0, 1, 3, 3) == 1, "Activate! (second duel)")
 	d.dialog_answer = 0
 	d.dialog_answered = true
 	tick(d, 30)
 	check(s.monster_index(0, 2) == 0 and deck(d, 0) == [2] and s._yes_no.is_empty(), "No: nothing summoned, question closed")
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) != 0, "No: Activate! is still offered")
 
-	# --- conditions: no Queen's Knight / no Jack's Knight / Set instead of Normal Summon ---
+	# --- not offered: other turn, other phase, End Phase, no Queen's Knight, no Jack's Knight, Set, another card ---
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
+	put(d, 0, 0, 1)
+	set_deck(d, 0, [2])
+	hand_summon(d, 0, 0, 1, 3)
+	d.m.set_u8(0xa133f2, 5)
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "not the player's turn: no Activate!")
+	d.m.set_u8(0xa133f2, 6)   # phase 3
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "another phase: no Activate!")
+	d.m.set_u8(0xa133f2, 4)
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) != 0, "back in the Main Phase: Activate!")
+	s.on_end_phase()
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "next turn: the effect can no longer be used")
+	check(s.activate_monster_effect(0, 1, 3, 3) == 1 and s._yes_no.is_empty(), "a stale click does nothing")
+
+	d = new_duel(path)
+	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
 	set_deck(d, 0, [2])
 	hand_summon(d, 0, 0, 0, 3)
-	check(s._yes_no.is_empty(), "no Queen's Knight: no question")
+	check((s.monster_effect_actions(0, 0, 3, 0) & 8) == 0, "no Queen's Knight: no Activate!")
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
 	put(d, 0, 0, 1)
 	set_deck(d, 0, [4])
 	hand_summon(d, 0, 0, 1, 3)
-	check(s._yes_no.is_empty(), "no Jack's Knight in the Deck: no question")
+	check((s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "no Jack's Knight in the Deck: no Activate!")
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
 	put(d, 0, 0, 1)
 	set_deck(d, 0, [2])
 	d.m.set_u32(DuelMem.pl(0) + DuelMem.P_HAND, 3)
 	d.m.set_u8(DuelMem.pl(0) + DuelMem.P_HAND_N, 1)
 	d.issue(0xc4, 3, 0x000 | 1, 0)   # bit 8 clear: Set face-down
 	d.run_until_idle(2000)
-	check(s.monster_index(0, 1) == 3 and not s.is_face_up(0, 1) and s._yes_no.is_empty(), "a Set King's Knight does not trigger")
-
-	# --- another card Normal Summoned does not trigger it ---
+	check(s.monster_index(0, 1) == 3 and not s.is_face_up(0, 1) and (s.monster_effect_actions(0, 1, 3, 0) & 8) == 0, "a Set King's Knight has no Activate!")
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 4)
 	put(d, 0, 0, 1)
 	set_deck(d, 0, [2])
 	hand_summon(d, 0, 0, 1, 4)
-	check(s._yes_no.is_empty() and s.monster_index(0, 1) == 4, "another card Normal Summoned: no question")
+	check(s.monster_effect_actions(0, 1, 4, 0) == 0 and s.activate_monster_effect(0, 1, 4, 3) == null, "another card: nothing offered, left to the engine")
 
 	# --- CPU summons without asking ---
 	d = new_duel(path)
 	s = d._scripts[0]
+	d.m.set_u8(0xa133f2, 1 | 4)   # player 1's turn, Main Phase
 	put(d, 1, 0, 1)
 	set_deck(d, 1, [2, 4])
 	hand_summon(d, 1, 0, 1, 3)

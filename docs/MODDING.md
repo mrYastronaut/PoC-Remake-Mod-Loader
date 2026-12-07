@@ -71,6 +71,7 @@ A list of cards. Example: `docs/examples/dummy-card-mod/`.
 | `games` | Where the card can be obtained. Default: the mod's `games` |
 | `image` | File name (`.png`/`.webp`, no folders) placed in `assets/common/card/` **and** `assets/common/mini/`. `null` = card back |
 | `password` | 8 digits, optional |
+| `fusion_materials` | Only with `monster_kind: fusion`: 2 or 3 materials, each a `key` of a card of the same mod or the internal id of a base card. Makes the card Fusion Summonable with Polymerization from exactly those materials (no substitutes). The card goes in the Fusion Deck like any Fusion monster |
 
 **Ids.** Each card gets a stable internal id the first time it loads, remembered in
 `PoC Data/mods/slots.json` (`"<mod>:<key>"` → id). Ids are taken from 1919 downwards (1920-1999 is a special range in the engine), skipping
@@ -107,7 +108,7 @@ godot --headless --path game --script res://tests/<name>.gd -- --storage=<empty 
 ```
 
 where `<name>` is `mod_registry_test`, `mod_cards_test`, `mod_manager_test`, `mod_save_test`,
-`mod_decks_test`, `mod_rewards_test`, `mod_events_test`, `mod_rules_test`, `mod_summon_test` or `mods_dialog_test`. After adding new `.gd` files run
+`mod_decks_test`, `mod_rewards_test`, `mod_events_test`, `mod_rules_test`, `mod_summon_test`, `mod_fusion_test`, `mod_negate_test` or `mods_dialog_test`. After adding new `.gd` files run
 `godot --headless --path game --import` once so Godot registers the new classes.
 
 ## Not implemented yet
@@ -242,9 +243,24 @@ and issues the engine's summon command (`0x71`), so the summon animation and eve
 run as for any summon. The hook `on_normal_summoned(p, z, index)` fires when a monster is Normal
 Summoned face-up from the hand (not Set, not Special Summoned), and
 `ask_yes_no(p, prompt, on_yes)` asks the human whether to use an optional effect (the CPU always
-says yes). Together they make a "when Normal Summoned, you can Special Summon X from your Deck"
-card a short script: see `scripts/kings_knight.gd` in the Arcana Knights mod. `mod_summon_test`
+says yes). Together with the field-action hooks (`monster_effect_actions` adds "Activate!" to the
+hover menu and its right-click cycle, `activate_monster_effect` runs when it is clicked) they make a
+"when Normal Summoned, you can Special Summon X from your Deck" card a short script that the
+player activates by hand: see `scripts/kings_knight.gd` in the Arcana Knights mod. `mod_summon_test`
 covers these helpers.
+
+**Reacting to chain links and negating effects.** `on_effect_resolving(info)` is called before each
+chain link (a card or effect that was activated) resolves; return `true` to hold it back while you
+ask or pay, and call `negate_link(info)` to negate it. `info` has `entry`, `serial`, `index`, `kind`
+(monster below `0x15`, Trap `0x15`, Spell `0x16`), `controller`, `negated` and `targets`: `[{p, z}]`,
+the cards the effect chose as targets. Effects that choose no target (Raigeki, Dark Hole...) have an
+empty list, which is how "effects that target this card" is told apart. Helpers: `hand_positions_of_kind`,
+`hand_card_index`, `discard_from_hand`, `card_name`, `ask_yes_no(p, prompt, on_yes, on_no)` and
+`ask_ok(p, text, on_ok)` (the game's one-button window). `negate_link` plays the engine's electrical
+negation animation over the negated card. The
+field chooser `ask_field_target` also takes hand cards: a choice `{p, z, loc: 11}` is hand position `z`
+of player `p`, and the player clicks the card in their hand (then read `field_target_answer`). See
+`scripts/arcana_joker.gd`; `mod_negate_test` covers it.
 
 **Rules.** Besides events, the engine can ask scripts questions. These `ModScript` methods are
 called for every monster on the field and for every loaded script, so a card can restrict other

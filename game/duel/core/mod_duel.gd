@@ -309,11 +309,10 @@ func field_targeting() -> bool:
 	return not _field_target_choices.is_empty()
 
 
+## A choice is {p, z}: a monster zone (loc 0), or with "loc": 11 the hand position z of player p.
 func field_targetable(p: int, loc: int, index: int) -> bool:
-	if loc != 0:
-		return false
 	for candidate: Dictionary in _field_target_choices:
-		if int(candidate.get("p", -1)) == (p & 1) and int(candidate.get("z", -1)) == index:
+		if int(candidate.get("loc", 0)) == loc and int(candidate.get("p", -1)) == (p & 1) and int(candidate.get("z", -1)) == index:
 			return true
 	return false
 
@@ -327,7 +326,7 @@ func _resolve_field_target_input() -> void:
 	if ui_hover_object and field_targetable(p, loc, index):
 		for i in _field_target_choices.size():
 			var candidate: Dictionary = _field_target_choices[i]
-			if int(candidate["p"]) == p and int(candidate["z"]) == index:
+			if int(candidate.get("loc", 0)) == loc and int(candidate["p"]) == p and int(candidate["z"]) == index:
 				field_target_answer = i
 				field_target_answered = true
 				break
@@ -551,6 +550,113 @@ func _grave_has_revivable(cid: int, scope: int, p: int) -> bool:
 			if (cards.mod_revive.get(id, []) as Array).has(cid):
 				return true
 	return false
+
+
+var _gate_serial := 0
+var _gate_active := false
+
+
+## Describes a chain entry for scripts (see ModScript.on_effect_resolving). The targets are the ones
+## the effect stored when they were chosen (FUN_00564e40: count at +10, (z << 8) | p words from +12).
+func _chain_info(entry: int) -> Dictionary:
+	var flags := m.u16(entry + 2)
+	var index := m.u16(entry) & 0xfff
+	var targets: Array = []
+	for i in mini(m.u8(entry + 10) & 7, 3):
+		var packed := m.u16(entry + 12 + i * 2)
+		targets.append({"p": packed & 0xff, "z": packed >> 8})
+	return {"entry": entry, "serial": _gate_serial, "index": index, "kind": ctype(index),
+			"controller": flags & 1, "negated": (m.u8(entry + 4) & 4) != 0, "targets": targets}
+
+
+## True while a script holds back the resolution of the link at `entry`.
+func _chain_gate(entry: int) -> bool:
+	if _scripts.is_empty():
+		return false
+	var info := _chain_info(entry)
+	var wait := false
+	for script: ModScript in _scripts:
+		if script.on_effect_resolving(info):
+			wait = true
+	return wait
+
+
+## FUN_0053ca00: before each link resolves (state 4), scripts may react to it (ask, pay, negate).
+func f53ca00() -> int:
+	var state := (m.u32(0xa15fd0) >> 1) & 0x7f
+	if state != 4:
+		_gate_active = false
+		return super.f53ca00()
+	if not _gate_active:
+		_gate_active = true
+		_gate_serial += 1
+	if _chain_gate(0xa15e6c + m.u16(0xa15fc0) * 0x14):
+		return 1
+	return super.f53ca00()
+
+
+## Fusion monsters added by a mod (cards.json "fusion_materials"): materials of the recipe, or [].
+func _mod_recipe(index: int) -> Array:
+	return cards.mod_fusions.get(f401a70(index) & 0xffff, [])
+
+
+func mod_fusion_count(id: int) -> int:
+	return (cards.mod_fusions.get(id & 0xffff, []) as Array).size()
+
+
+## Exact material search for mod recipes: like FUN_00563c20 but without the substitute fallback
+## (a mod Fusion Summon can name "only these materials"). Monsters first, then the hand.
+func _fusion_find(p: int, card_id: int, ex1: int, ex2: int) -> int:
+	var q := (p & 1) * PS
+	for z in 5:
+		var ix := m.u16(0xa1195c + q + z * 0x94) & 0xfff
+		if ix != 0 and _same_card_id(f401a70(ix), card_id) and (z + 0x4000) != ex1 and (z + 0x4000) != ex2:
+			return z + 0x4000
+	var i := 0
+	while i < m.u8(0xa11946 + q):
+		var ix := m.u16(0xa11fb8 + q + i * 4) & 0xfff
+		if _same_card_id(f401a70(ix), card_id) and (i + 0x8000) != ex1 and (i + 0x8000) != ex2:
+			return i + 0x8000
+		i += 1
+	return 0xffff
+
+
+func _same_card_id(a: int, b: int) -> bool:
+	a &= 0xffff
+	return a == (b & 0xffff) or a == (b & 0xffff) + 0x7d0
+
+
+## FUN_00563e50 for mod Fusion monsters; the original tables for every other card. Material codes
+## go to out_addr in the engine's order (the first recipe material in the highest slot).
+func f563e50(p: int, index: int, out_addr: int) -> int:
+	var recipe := _mod_recipe(index)
+	if recipe.is_empty():
+		return super.f563e50(p, index, out_addr)
+	if ctype(index) >= 0x15 or (f541950(index) & 0xffff) != 2:
+		return 0
+	var n := recipe.size()
+	var found: Array = []
+	for k in n:
+		var code := _fusion_find(p, int(recipe[k]), found[0] if found.size() > 0 else 0xffff, found[1] if found.size() > 1 else 0xffff)
+		if code == 0xffff:
+			return 0
+		found.append(code)
+		m.set_u16(out_addr + (n - 1 - k) * 2, code)
+	for code: int in found:
+		if (code & 0x8000) == 0:
+			return 1   # a material is on the field: a zone will be free
+	return 0 if f543360(p) < 0 else 1
+
+
+## FUN_00563b70 for mod Fusion monsters: only the recipe's materials, no substitutes.
+func f563b70(a: int, b: int) -> int:
+	var recipe := _mod_recipe(a)
+	if recipe.is_empty():
+		return super.f563b70(a, b)
+	for mid: int in recipe:
+		if _same_card_id(f401a70(b), mid):
+			return 1
+	return 0
 
 
 ## FUN_0056ba50: list of cards an effect can pick. The revive cards only list monsters of type

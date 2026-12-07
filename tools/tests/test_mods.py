@@ -84,6 +84,18 @@ class CardFragmentTests(unittest.TestCase):
         data.update(extra)
         return data
 
+    def test_fusion_materials(self):
+        good = self.card(monster_kind="fusion", fusion_materials=["queen", "jack", 10])
+        self.assertEqual(mods.validate_card(good, ["yugi"]), [])
+        for bad in ({"monster_kind": "normal", "fusion_materials": ["a", "b"]},
+                    {"monster_kind": "fusion", "fusion_materials": ["a"]},
+                    {"monster_kind": "fusion", "fusion_materials": ["a", "b", "c", "d"]},
+                    {"monster_kind": "fusion", "fusion_materials": "ab"},
+                    {"monster_kind": "fusion", "fusion_materials": ["Bad Key", "b"]},
+                    {"monster_kind": "fusion", "fusion_materials": [2000, "b"]},
+                    {"monster_kind": "fusion", "fusion_materials": [True, "b"]}):
+            self.assertNotEqual(mods.validate_card(self.card(**bad), ["yugi"]), [], bad)
+
     def test_effect_and_revive_by(self):
         self.assertEqual(mods.validate_card(self.card(effect="beta", revive_by=[1008, "0x447"]), ["yugi"]), [])
         for bad in ({"effect": "Bad Key"}, {"effect": 5}, {"revive_by": 1008}, {"revive_by": [0]},
